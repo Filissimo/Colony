@@ -110,8 +110,12 @@
 <!-- ============ КОД ============ -->
 <section class="panel" id="p-code"><div class="wrap page">
   <h2>Код для Screeps</h2>
-  <p class="lead">Открой в игре вкладку Script, модуль <b>main</b> в ветке claude, сотри всё старое, вставь этот код целиком и нажми галочку.</p>
-  <div class="bar" style="margin-bottom:12px"><button class="go" id="copyCode">Скопировать код</button><span class="status" id="codeSt"></span></div>
+  <p class="lead">Версия кода: <b id="verNow"></b>. Нажми «Отправить в игру», и код сам загрузится в Screeps. Или скопируй и вставь вручную в модуль <b>main</b>.</p>
+  <div id="passRow" style="display:none;margin-bottom:12px">
+    <label for="pass" style="display:block;margin:0 0 6px">Пароль для отправки (тот, что в секрете PASSWORD)</label>
+    <input id="pass" type="password" autocomplete="current-password">
+  </div>
+  <div class="bar" style="margin-bottom:12px"><button class="go" id="sendCode">Отправить в игру</button><button id="copyCode">Скопировать код</button><span class="status" id="codeSt"></span></div>
   <textarea id="code" rows="22" readonly spellcheck="false"></textarea>
 </div></section>
 
@@ -148,6 +152,9 @@
   <input id="url" placeholder="https://colony.filissimo.workers.dev">
   <label for="shard" style="display:block;margin:14px 0 6px">Шард</label>
   <input id="shard" placeholder="shard2">
+  <label for="branch" style="display:block;margin:14px 0 6px">Ветка кода в Screeps (буква в букву, с учётом больших букв)</label>
+  <input id="branch" placeholder="claude">
+  <div class="bar" style="margin-top:14px"><button id="forgetPass">Забыть пароль</button></div>
   <div class="bar" style="margin-top:14px"><button class="go" id="saveLink">Сохранить</button><span class="status" id="linkSt"></span></div>
 </div></section>
 
@@ -166,6 +173,7 @@
 <script type="text/plain" id="tpl">// Колония для Screeps, модуль main. Версия приложения /*VER*/.
 // Код собран приложением «Колония». Настройки меняй там, а не здесь.
 const CFG = /*CFG*/;
+const CODE_VER = '/*VER*/';
 
 const SAY = { harvest: '⛏', fill: '🪂', build: '⚒', repair: '🔧', upgrade: '🔬', idle: '❓' };
 const MEM_VER = 1;
@@ -480,6 +488,7 @@ function makeStats() {
   bases.sort((a, b) => a.num - b.num);
   const anySpawn = Game.spawns[Object.keys(Game.spawns)[0]];
   return {
+    ver: CODE_VER,
     me: anySpawn ? anySpawn.owner.username : '',
     gcl: Game.gcl.level, gclPct: Math.floor(Game.gcl.progress / Game.gcl.progressTotal * 100),
     cpu: { used: Math.round(Game.cpu.getUsed() * 10) / 10, limit: Game.cpu.limit, bucket: Game.cpu.bucket },
@@ -564,7 +573,7 @@ const LOOK = {
 const POLL_MS = 20000;
 // ============================================================================
 
-const VER = '5';
+const VER = '6'; // первая цифра версии: меняется, когда мы правим сам код
 const $ = id => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -633,8 +642,25 @@ function renderForm() {
          : '<input type="number" inputmode="numeric" id="f-' + f.id + '" min="' + f.min + '" max="' + f.max + '" value="' + S[f.id] + '">') +
     '</div>').join('') + '</div>').join('');
 }
+// Вторая цифра версии растёт, когда код с изменёнными настройками копируют или отправляют
+function rev() {
+  let r = store.get('colony.rev', null);
+  if (!r || r.major !== VER) r = { major: VER, minor: 0, cfg: null };
+  return r;
+}
+function pendingVer() {
+  const r = rev(), cur = JSON.stringify(S);
+  return VER + '.' + (r.cfg !== null && r.cfg !== cur ? r.minor + 1 : r.minor);
+}
+function commitVer() {
+  const r = rev(), cur = JSON.stringify(S);
+  if (r.cfg !== null && r.cfg !== cur) r.minor++;
+  r.cfg = cur; store.set('colony.rev', r); build(); showAge();
+}
 function build() {
-  $('code').value = $('tpl').textContent.replace('/*VER*/', VER).replace('/*CFG*/', JSON.stringify(S, null, 2));
+  const v = pendingVer();
+  $('verNow').textContent = v;
+  $('code').value = $('tpl').textContent.split('/*VER*/').join(v).replace('/*CFG*/', JSON.stringify(S, null, 2));
   $('cfg').value = JSON.stringify({ app: 'screeps-colony', ver: VER, settings: S }, null, 1);
 }
 renderForm(); build();
@@ -656,7 +682,32 @@ function copy(ta, st) {
   const fallback = () => { const el = $(ta); el.focus(); el.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} done(ok); };
   try { navigator.clipboard.writeText($(ta).value).then(() => done(true), fallback); } catch (e) { fallback(); }
 }
-$('copyCode').addEventListener('click', () => copy('code', 'codeSt'));
+$('copyCode').addEventListener('click', () => { copy('code', 'codeSt'); commitVer(); });
+
+// ---------- Отправка в игру ----------
+let pass = store.get('colony.pass', '');
+$('passRow').style.display = pass ? 'none' : 'block';
+$('forgetPass').addEventListener('click', () => { pass = ''; store.set('colony.pass', ''); $('passRow').style.display = 'block'; $('linkSt').textContent = 'Пароль забыт'; });
+$('sendCode').addEventListener('click', async () => {
+  const st = $('codeSt');
+  if (!link.url) { st.textContent = 'Сначала впиши адрес посредника во вкладке «Подключение»'; return; }
+  if (!pass) { pass = $('pass').value; if (!pass) { st.textContent = 'Введи пароль'; $('pass').focus(); return; } }
+  const v = pendingVer();
+  st.textContent = 'Отправляю…'; $('sendCode').disabled = true;
+  try {
+    const res = await fetch(link.url + '/deploy', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: pass, branch: link.branch || 'claude', code: $('code').value }) });
+    const d = await res.json();
+    if (d.badPassword) { pass = ''; store.set('colony.pass', ''); $('passRow').style.display = 'block'; throw new Error('Неверный пароль'); }
+    if (!d.ok) throw new Error(d.error || 'не получилось');
+    store.set('colony.pass', pass); $('passRow').style.display = 'none'; $('pass').value = '';
+    commitVer();
+    st.textContent = 'Версия ' + v + ' отправлена в ветку ' + d.branch + '. В игре заработает со следующего тика.';
+  } catch (e) {
+    st.textContent = e instanceof TypeError ? 'Посредник не отвечает. Обновил worker.js?' : 'Ошибка: ' + e.message;
+  }
+  $('sendCode').disabled = false;
+});
 $('copyCfg').addEventListener('click', () => copy('cfg', 'cfgSt'));
 $('doImp').addEventListener('click', () => {
   try { const o = JSON.parse($('imp').value); S = clean(o.settings || o); save(); renderForm(); build(); $('impSt').textContent = 'Загружено'; $('imp').value = ''; }
@@ -664,10 +715,10 @@ $('doImp').addEventListener('click', () => {
 });
 
 // ---------- Подключение ----------
-let link = Object.assign({ url: '', shard: 'shard2' }, store.get('colony.site', {}));
-$('url').value = link.url; $('shard').value = link.shard;
+let link = Object.assign({ url: '', shard: 'shard2', branch: 'claude' }, store.get('colony.site', {}));
+$('url').value = link.url; $('shard').value = link.shard; $('branch').value = link.branch;
 $('saveLink').addEventListener('click', () => {
-  link = { url: $('url').value.trim().replace(/\/+$/, ''), shard: $('shard').value.trim() || 'shard2' };
+  link = { url: $('url').value.trim().replace(/\/+$/, ''), shard: $('shard').value.trim() || 'shard2', branch: $('branch').value.trim() || 'claude' };
   $('linkSt').textContent = store.set('colony.site', link) ? 'Сохранено' : 'Браузер не даёт сохранять';
   live = null; stat = null; poll();
 });
@@ -683,7 +734,7 @@ async function poll() {
   try {
     const d = await api('/map');
     if (d.error) throw new Error(d.error);
-    if (!d.live) throw new Error('Данных карты пока нет. Проверь, что в игре стоит код версии 5.');
+    if (!d.live) throw new Error('Данных карты пока нет. Проверь, что в игре стоит код версии 5 или новее.');
     trackDirs(d.live); live = d.live; stat = d.stat; lastErr = ''; me = (live.stats && live.stats.me) || '';
     queueLoads();
     if (!fitted) fit();
@@ -700,7 +751,10 @@ function showAge() {
   if (lastErr) { setStatus(lastErr, true); return; }
   if (!live) return;
   const sec = Math.round((Date.now() - live.at) / 1000);
-  setStatus('Тик ' + live.t + ' · ' + (sec < 90 ? sec + ' с' : Math.round(sec / 60) + ' мин') + ' назад');
+  const inGame = (live.stats && live.stats.ver) || '5 или старше', want = pendingVer();
+  const old = inGame !== want;
+  setStatus('Тик ' + live.t + ' · ' + (sec < 90 ? sec + ' с' : Math.round(sec / 60) + ' мин') + ' назад · в игре версия ' + inGame +
+    (old ? ', на сайте ' + want + ' — отправь код' : ''), old);
 }
 // Комнаты с обзором (есть данные из игры)
 function dataRooms() {
