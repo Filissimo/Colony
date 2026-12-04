@@ -3,127 +3,1012 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Колония: сводка</title>
-<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@700;800&family=Rubik:wght@400;500&display=swap" rel="stylesheet">
+<title>Колония Screeps</title>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@700;800&family=Rubik:wght@400;500;600&family=JetBrains+Mono&display=swap" rel="stylesheet">
 <style>
   :root{--bg:#16181a;--panel:#1f2326;--line:#30363a;--ink:#e8e6df;--mute:#9aa29c;--energy:#ffe56d;--ok:#8fd18a;--bad:#ff8a7a}
   *{box-sizing:border-box;min-width:0}
-  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif}
-  main{max-width:900px;margin:0 auto;padding:24px max(4vw,14px) 60px}
-  h1,h2{font-family:"Exo 2",sans-serif;margin:0;line-height:1.1}
-  h1{font-size:clamp(30px,6vw,42px);font-weight:800}
-  .st{color:var(--mute);margin:6px 0 20px;min-height:24px}
-  .st.bad{color:var(--bad)}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+  h1,h2,h3{font-family:"Exo 2",sans-serif;margin:0;line-height:1.1}
+  button{font:500 16px Rubik,sans-serif;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+  button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--energy);outline-offset:2px}
+  .go{background:var(--energy);color:#1a1a12;border-color:var(--energy);font-weight:600}
+  .wrap{max-width:900px;margin:0 auto;padding:0 max(4vw,14px)}
+  .lead{color:var(--mute);margin:0 0 16px}
+  .status{color:var(--ok);font-size:14px}
+  .bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+  input[type=number],input[type=text],input:not([type]){font:16px Rubik;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:#101213;color:var(--ink);width:100%}
+  textarea{width:100%;font:13px/1.5 "JetBrains Mono",monospace;background:#101213;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:12px;resize:vertical}
+
+  header.top{display:flex;align-items:center;gap:12px;padding:10px max(3vw,12px);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:10}
+  header.top h1{font-size:22px;font-weight:800;color:var(--energy);flex:none}
+  .tabs{display:flex;gap:4px;overflow-x:auto;flex:1}
+  .tabs button{flex:none;border-color:transparent;background:none;color:var(--mute);padding:0 12px}
+  .tabs button[aria-selected=true]{background:var(--panel);border-color:var(--line);color:var(--energy)}
+  .panel{display:none}.panel.on{display:block}
+  .page{padding:22px 0 60px}.page h2{font-size:26px;margin:4px 0 6px}
+  @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Колония</h1>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-t="map">Карта</button>
+    <button role="tab" data-t="stats">Сводка</button>
+    <button role="tab" data-t="set">Настройки</button>
+    <button role="tab" data-t="code">Код</button>
+    <button role="tab" data-t="help">Шпаргалка</button>
+    <button role="tab" data-t="link">Подключение</button>
+    <button role="tab" data-t="claude">Для Claude</button>
+  </nav>
+</header>
+
+<!-- ============ КАРТА ============ -->
+<style>
+  #p-map{position:relative}
+  #cv{display:block;width:100%;height:calc(100vh - 65px);min-height:360px;touch-action:none;background:#0d0f10;cursor:grab}
+  #cv.drag{cursor:grabbing}
+  .mapbar{position:absolute;left:10px;top:10px;right:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;pointer-events:none}
+  .mapbar>*{pointer-events:auto}
+  .chip{background:rgba(22,24,26,.88);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:14px;color:var(--mute)}
+  .chip.bad{color:var(--bad)}
+  .mapbar button{background:rgba(22,24,26,.88)}
+  #tip{position:fixed;z-index:20;display:none;max-width:300px;background:#101213;border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:14px;line-height:1.45;pointer-events:none;box-shadow:0 6px 20px rgba(0,0,0,.5)}
+  #tip b{color:var(--energy);font-weight:600}
+  #tip .sep{border-top:1px solid var(--line);margin:7px 0}
+  #tip em{font-style:normal;color:var(--mute)}
+</style>
+<section class="panel" id="p-map">
+  <canvas id="cv"></canvas>
+  <div class="mapbar">
+    <span class="chip" id="mapSt">Загружаю…</span>
+    <button id="fit">Вся карта</button>
+  </div>
+</section>
+<div id="tip"></div>
+
+<!-- ============ СВОДКА ============ -->
+<style>
   .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:22px}
   .tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
   .tile b{display:block;font:800 26px "Exo 2",sans-serif;color:var(--energy)}
   .tile span{color:var(--mute);font-size:14px}
   .base{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
-  .base h2{font-size:22px}.base .sub{color:var(--mute);font-size:14px;margin:4px 0 12px}
-  .meter{margin:10px 0}.meter .lab{display:flex;justify-content:space-between;font-size:14px;color:var(--mute)}
-  .bar{height:10px;background:#101213;border-radius:6px;overflow:hidden;margin-top:4px}
-  .bar i{display:block;height:100%;background:var(--energy)}
+  .base h3{font-size:22px}.base .sub{color:var(--mute);font-size:14px;margin:4px 0 12px}
+  .meter{margin:10px 0}.meter .lab{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:var(--mute)}
+  .meter .lab span:last-child{white-space:nowrap}
+  .mbar{height:10px;background:#101213;border-radius:6px;overflow:hidden;margin-top:4px}
+  .mbar i{display:block;height:100%;background:var(--energy)}
   .facts{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px}
   .facts div{white-space:nowrap}.facts em{font-style:normal;color:var(--mute)}
-  details{margin-top:30px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
-  summary{cursor:pointer;font-weight:500}
-  label{display:block;margin:14px 0 6px}
-  input{width:100%;font-size:16px;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:#101213;color:var(--ink)}
-  button{margin-top:14px;min-height:44px;padding:0 18px;font:600 16px Rubik,sans-serif;border:0;border-radius:10px;background:var(--energy);color:#1a1a12;cursor:pointer}
-  button:focus-visible,input:focus-visible{outline:2px solid var(--energy);outline-offset:2px}
 </style>
-</head>
-<body>
-<main>
-  <h1>Колония: сводка</h1>
-  <p class="st" id="st">Загружаю…</p>
+<section class="panel" id="p-stats"><div class="wrap page">
+  <h2>Сводка</h2>
+  <p class="lead" id="statSt">Жду данных…</p>
   <div class="tiles" id="tiles"></div>
   <div id="bases"></div>
+</div></section>
 
-  <details id="setup">
-    <summary>Подключение</summary>
-    <label for="url">Адрес посредника (Cloudflare Worker)</label>
-    <input id="url" placeholder="https://colony.твой-ник.workers.dev">
-    <label for="shard">Шард</label>
-    <input id="shard" placeholder="shard2">
-    <button id="save">Сохранить и обновить</button>
-  </details>
-</main>
+<!-- ============ НАСТРОЙКИ ============ -->
+<style>
+  .grp{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 16px;margin-bottom:16px}
+  .grp h3{font-size:19px;padding:12px 0 4px;color:var(--energy)}
+  .row{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:12px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+  .grp h3+.row{border-top:0}
+  .row label{font-weight:500}.row small{display:block;color:var(--mute);font-size:14px;line-height:1.4}
+  .row input[type=number]{text-align:right}
+  .row input[type=checkbox]{width:26px;height:26px;justify-self:end;accent-color:var(--energy)}
+</style>
+<section class="panel" id="p-set"><div class="wrap page">
+  <h2>Настройки колонии</h2>
+  <p class="lead">Всё сохраняется само. После изменений скопируй код заново во вкладке «Код».</p>
+  <div id="groups"></div>
+  <div class="bar"><button id="reset">Вернуть значения по умолчанию</button><span class="status" id="saved"></span></div>
+</div></section>
+
+<!-- ============ КОД ============ -->
+<section class="panel" id="p-code"><div class="wrap page">
+  <h2>Код для Screeps</h2>
+  <p class="lead">Открой в игре вкладку Script, модуль <b>main</b> в ветке claude, сотри всё старое, вставь этот код целиком и нажми галочку.</p>
+  <div class="bar" style="margin-bottom:12px"><button class="go" id="copyCode">Скопировать код</button><span class="status" id="codeSt"></span></div>
+  <textarea id="code" rows="22" readonly spellcheck="false"></textarea>
+</div></section>
+
+<!-- ============ ШПАРГАЛКА ============ -->
+<style>
+  table{width:100%;border-collapse:collapse;margin:0 0 22px;background:var(--panel);border-radius:12px;overflow:hidden}
+  th,td{padding:11px 14px;text-align:left;border-top:1px solid var(--line);vertical-align:top}
+  th{font-weight:500;color:var(--mute);font-size:14px;border-top:0}
+  td:first-child{white-space:nowrap;width:80px}
+  td.e{font-size:20px}
+  td.f{font:500 16px "JetBrains Mono",monospace;color:var(--energy)}
+  .off{color:var(--mute)}
+  .sw{display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:-2px;margin-right:8px}
+  h3.s{font-size:20px;margin:6px 0 10px}
+</style>
+<section class="panel" id="p-help"><div class="wrap page">
+  <h2>Шпаргалка</h2>
+  <h3 class="s">Что говорят крипы</h3>
+  <table><thead><tr><th>Значок</th><th>Что делает</th></tr></thead><tbody id="emo"></tbody></table>
+  <h3 class="s">Флажки</h3>
+  <p class="lead">Код смотрит на первые буквы имени флажка. Пока работает только ban, остальные добавим по ходу игры.</p>
+  <table><thead><tr><th>Имя</th><th>Что значит</th></tr></thead><tbody id="flags"></tbody></table>
+  <h3 class="s">Цвета частей тела на карте</h3>
+  <table><thead><tr><th>Часть</th><th>Цвет</th></tr></thead><tbody id="parts"></tbody></table>
+  <h3 class="s">Номера баз</h3>
+  <p class="lead">Код сам нумерует спавны: первый поставленный становится базой 1, следующий базой 2. Имя спавна значения не имеет. Номер понадобится для флажков вроде res1.</p>
+</div></section>
+
+<!-- ============ ПОДКЛЮЧЕНИЕ ============ -->
+<section class="panel" id="p-link"><div class="wrap page">
+  <h2>Подключение</h2>
+  <p class="lead">Адрес посредника на Cloudflare и шард, на котором стоит колония. Хранится только в этом браузере.</p>
+  <label for="url" style="display:block;margin:0 0 6px">Адрес посредника</label>
+  <input id="url" placeholder="https://colony.filissimo.workers.dev">
+  <label for="shard" style="display:block;margin:14px 0 6px">Шард</label>
+  <input id="shard" placeholder="shard2">
+  <div class="bar" style="margin-top:14px"><button class="go" id="saveLink">Сохранить</button><span class="status" id="linkSt"></span></div>
+</div></section>
+
+<!-- ============ ДЛЯ CLAUDE ============ -->
+<section class="panel" id="p-claude"><div class="wrap page">
+  <h2>Настройки для Claude</h2>
+  <p class="lead">Перед тем как просить правки, скопируй этот короткий текст и пришли в чат. Тогда твои настройки не потеряются.</p>
+  <div class="bar" style="margin-bottom:12px"><button class="go" id="copyCfg">Скопировать настройки</button><span class="status" id="cfgSt"></span></div>
+  <textarea id="cfg" rows="10" readonly spellcheck="false"></textarea>
+  <h3 class="s" style="margin-top:26px">Загрузить настройки</h3>
+  <p class="lead">Сюда можно вставить настройки, скопированные раньше, например из старого приложения «Колония» в Claude.</p>
+  <textarea id="imp" rows="5" spellcheck="false" placeholder="Вставь сюда текст настроек"></textarea>
+  <div class="bar" style="margin-top:10px"><button id="doImp">Загрузить</button><span class="status" id="impSt"></span></div>
+</div></section>
+
+<script type="text/plain" id="tpl">// Колония для Screeps, модуль main. Версия приложения /*VER*/.
+// Код собран приложением «Колония». Настройки меняй там, а не здесь.
+const CFG = /*CFG*/;
+
+const SAY = { harvest: '⛏', fill: '🪂', build: '⚒', repair: '🔧', upgrade: '🔬', idle: '❓' };
+const MEM_VER = 1;
+
+module.exports.loop = function () {
+  // Один раз при переходе на этот код стираем память старого кода
+  if (Memory.colonyVer !== MEM_VER) {
+    for (const k in Memory) delete Memory[k];
+    Memory.colonyVer = MEM_VER;
+  }
+  if (!Memory.rooms) Memory.rooms = {};
+  if (Game.time % 20 === 0) {
+    for (const name in Memory.creeps) if (!Game.creeps[name]) delete Memory.creeps[name];
+  }
+  numberSpawns();
+
+  // Один проход: считаем рабочих по базам и по источникам
+  const workers = {};
+  const srcLoad = {};
+  for (const name in Game.creeps) {
+    const c = Game.creeps[name];
+    const m = c.memory;
+    if (!m.role) { m.role = 'worker'; m.home = c.room.name; }
+    if (m.role === 'worker') {
+      workers[m.home] = (workers[m.home] || 0) + 1;
+      if (m.src) srcLoad[m.src] = (srcLoad[m.src] || 0) + 1;
+    }
+  }
+
+  const bases = {};
+  for (const name in Game.spawns) {
+    const s = Game.spawns[name];
+    (bases[s.room.name] = bases[s.room.name] || []).push(s);
+  }
+  for (const roomName in bases) runBase(Game.rooms[roomName], bases[roomName], workers[roomName] || 0);
+
+  for (const name in Game.creeps) {
+    const c = Game.creeps[name];
+    if (c.spawning) continue;
+    trackStep(c);
+    if (c.memory.role === 'worker') runWorker(c, srcLoad);
+  }
+
+  if (Game.time % 100 === 0) cleanHeat();
+  if (CFG.mapEvery > 0) {
+    if (!Memory.mapStaticT || Game.time - Memory.mapStaticT >= 100) writeMapStatic();
+    if (Game.time % CFG.mapEvery === 0) writeMap();
+  }
+};
+
+// ---------- Базы ----------
+
+function numberSpawns() {
+  if (!Memory.spawnNext) Memory.spawnNext = 1;
+  for (const name of Object.keys(Game.spawns).sort()) {
+    const m = Game.spawns[name].memory;
+    if (!m.num) m.num = Memory.spawnNext++;
+  }
+}
+
+function runBase(room, spawns, count) {
+  const spawn = spawns.find(s => !s.spawning);
+  if (spawn && count < CFG.maxWorkers) {
+    const small = count <= CFG.smallUntil;
+    const body = workerBody(small ? room.energyAvailable : room.energyCapacityAvailable);
+    if (body && bodyCost(body) <= room.energyAvailable) {
+      const name = 'w' + spawn.memory.num + '_' + Game.time.toString(36);
+      spawn.spawnCreep(body, name, { memory: { role: 'worker', home: room.name } });
+    }
+  }
+  if (CFG.autoExtensions && Game.time % 10 === 0) placeExtensions(room, spawns[0]);
+}
+
+function workerBody(energy) {
+  const n = Math.min(Math.floor(energy / 200), CFG.workerMaxSets, 16);
+  if (n < 1) return null;
+  const body = [];
+  for (let i = 0; i < n; i++) body.push(WORK, CARRY, MOVE);
+  return body;
+}
+
+function bodyCost(body) {
+  let sum = 0;
+  for (const p of body) sum += BODYPART_COST[p];
+  return sum;
+}
+
+// ---------- Рабочий ----------
+
+function runWorker(c, srcLoad) {
+  const m = c.memory;
+  const energy = c.store[RESOURCE_ENERGY];
+  if (m.full && energy === 0) { m.full = false; m.task = null; }
+  else if (!m.full && c.store.getFreeCapacity() === 0) { m.full = true; m.task = null; }
+
+  if (!m.full) {
+    let src = Game.getObjectById(m.src);
+    if (!src) {
+      src = pickSource(c, srcLoad);
+      if (!src) return;
+      m.src = src.id;
+    }
+    if (src.energy === 0 && energy > 0) {
+      m.full = true; m.task = null; // источник пуст: несём то, что уже есть
+    } else {
+      const r = c.harvest(src);
+      if (r === OK) m.wk = true;
+      else if (r === ERR_NOT_IN_RANGE) c.moveTo(src, { reusePath: 20 });
+      c.say(SAY.harvest);
+      return;
+    }
+  }
+
+  let t = m.task ? Game.getObjectById(m.tid) : null;
+  if (t && !stillValid(m.task, t)) t = null;
+  // Спавн и экстеншены важнее всего: раз в 10 тиков проверяем, не пора ли их наполнить
+  if (t && m.task !== 'fill' && Game.time % 10 === 0 &&
+      c.room.energyAvailable < c.room.energyCapacityAvailable) t = null;
+  if (!t) {
+    const pick = pickTask(c);
+    m.task = pick.task;
+    m.tid = pick.t ? pick.t.id : null;
+    t = pick.t;
+  }
+  if (!t) { c.say(SAY.idle); return; }
+
+  let r;
+  if (m.task === 'fill') r = c.transfer(t, RESOURCE_ENERGY);
+  else if (m.task === 'build') r = c.build(t);
+  else if (m.task === 'repair') r = c.repair(t);
+  else r = c.upgradeController(t);
+  if (r === OK) m.wk = true;
+  else if (r === ERR_NOT_IN_RANGE) c.moveTo(t, { reusePath: 20, range: m.task === 'fill' ? 1 : 3 });
+  c.say(SAY[m.task]);
+}
+
+function stillValid(task, t) {
+  if (task === 'fill') return t.store.getFreeCapacity(RESOURCE_ENERGY) > 0;
+  if (task === 'repair') return t.hits < t.hitsMax;
+  return true;
+}
+
+function pickTask(c) {
+  const room = c.room;
+  if (room.energyAvailable < room.energyCapacityAvailable) {
+    const t = c.pos.findClosestByRange(FIND_MY_STRUCTURES, { filter: s =>
+      (s.structureType === STRUCTURE_SPAWN || s.structureType === STRUCTURE_EXTENSION) &&
+      s.store.getFreeCapacity(RESOURCE_ENERGY) > 0 });
+    if (t) return { task: 'fill', t: t };
+  }
+  const site = c.pos.findClosestByRange(FIND_MY_CONSTRUCTION_SITES);
+  if (site) return { task: 'build', t: site };
+  const dmg = c.pos.findClosestByRange(FIND_STRUCTURES, { filter: s =>
+    s.hits < s.hitsMax * CFG.repairPercent / 100 &&
+    s.structureType !== STRUCTURE_WALL && s.structureType !== STRUCTURE_RAMPART &&
+    (s.my || s.structureType === STRUCTURE_ROAD || s.structureType === STRUCTURE_CONTAINER) });
+  if (dmg) return { task: 'repair', t: dmg };
+  if (room.controller && room.controller.my) return { task: 'upgrade', t: room.controller };
+  return { task: null, t: null };
+}
+
+function pickSource(c, srcLoad) {
+  const home = Game.rooms[c.memory.home] || c.room;
+  let best = null, bestLoad = Infinity;
+  for (const s of home.find(FIND_SOURCES)) {
+    const load = srcLoad[s.id] || 0;
+    if (load < bestLoad) { best = s; bestLoad = load; }
+  }
+  if (best) srcLoad[best.id] = bestLoad + 1;
+  return best;
+}
+
+// ---------- Экстеншены шахматкой вокруг спавна ----------
+
+function placeExtensions(room, spawn) {
+  const ctrl = room.controller;
+  if (!ctrl || !ctrl.my) return;
+  // Большие постройки — только когда в комнате нет ни одной стройплощадки, и по одной
+  if (room.find(FIND_MY_CONSTRUCTION_SITES).length > 0) return;
+  const max = CONTROLLER_STRUCTURES[STRUCTURE_EXTENSION][ctrl.level] || 0;
+  const taken = new Set();
+  let have = 0;
+  for (const s of room.find(FIND_MY_STRUCTURES)) {
+    if (s.structureType === STRUCTURE_EXTENSION || s.structureType === STRUCTURE_SPAWN) taken.add(s.pos.x * 50 + s.pos.y);
+    if (s.structureType === STRUCTURE_EXTENSION) have++;
+  }
+  for (const s of room.find(FIND_MY_CONSTRUCTION_SITES)) {
+    if (s.structureType === STRUCTURE_EXTENSION) { taken.add(s.pos.x * 50 + s.pos.y); have++; }
+  }
+  let need = Math.min(max - have, 1);
+  if (need <= 0) return;
+  const terrain = room.getTerrain();
+  const keepClear = room.find(FIND_SOURCES).map(s => s.pos).concat([ctrl.pos]);
+  const sx = spawn.pos.x, sy = spawn.pos.y;
+  for (let r = 1; r <= 12 && need > 0; r++) {
+    for (let dx = -r; dx <= r && need > 0; dx++) {
+      for (let dy = -r; dy <= r && need > 0; dy++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || (dx + dy) % 2 !== 0) continue;
+        const x = sx + dx, y = sy + dy;
+        if (x < 2 || y < 2 || x > 47 || y > 47) continue;
+        const i = x * 50 + y;
+        if (taken.has(i) || (terrain.get(x, y) & TERRAIN_MASK_WALL)) continue;
+        // ставим только по диагонали к уже стоящему экстеншену или спавну
+        if (!(taken.has(i - 51) || taken.has(i - 49) || taken.has(i + 49) || taken.has(i + 51))) continue;
+        if (keepClear.some(p => p.getRangeTo(x, y) <= 1)) continue;
+        if (room.lookForAt(LOOK_CONSTRUCTION_SITES, x, y).length) continue;
+        const st = room.lookForAt(LOOK_STRUCTURES, x, y);
+        if (st.length) {
+          for (const s of st) if (s.structureType === STRUCTURE_ROAD) s.destroy();
+          continue; // дорогу убрали, экстеншен поставим в следующий раз
+        }
+        if (room.createConstructionSite(x, y, STRUCTURE_EXTENSION) === OK) { taken.add(i); need--; }
+      }
+    }
+  }
+}
+
+// ---------- Дороги там, где крипы ходят чаще ----------
+
+function trackStep(c) {
+  const m = c.memory, p = c.pos, i = p.x * 50 + p.y;
+  if (m.lp === i && m.lr === p.roomName) return;
+  const prev = m.lp, prevRoom = m.lr, worked = m.wk;
+  m.lp = i; m.lr = p.roomName; m.wk = false;
+  if (prev === undefined || worked) return; // где крип работал на месте, дорогу не считаем
+  addHeat(prevRoom, prev);
+}
+
+function addHeat(roomName, i) {
+  const x = Math.floor(i / 50), y = i % 50;
+  if (x === 0 || y === 0 || x === 49 || y === 49) return;
+  const mem = Memory.rooms[roomName] || (Memory.rooms[roomName] = {});
+  const heat = mem.heat || (mem.heat = {});
+  const e = heat[i];
+  const left = e ? e[0] - (Game.time - e[1]) : 0; // каждый тик клетка теряет 1 очко
+  const score = left > 0 ? left + CFG.roadStep : CFG.roadNew;
+  heat[i] = [score, Game.time];
+  if (score >= CFG.roadThreshold && Game.rooms[roomName]) tryRoad(Game.rooms[roomName], x, y, heat, i);
+}
+
+function tryRoad(room, x, y, heat, i) {
+  if (room.getTerrain().get(x, y) & TERRAIN_MASK_WALL) { delete heat[i]; return; }
+  if (room.lookForAt(LOOK_STRUCTURES, x, y).length) { delete heat[i]; return; }
+  if (room.lookForAt(LOOK_CONSTRUCTION_SITES, x, y).length) return;
+  if (room.lookForAt(LOOK_FLAGS, x, y).some(f => f.name.startsWith('ban'))) { delete heat[i]; return; }
+  if (room.find(FIND_MY_CONSTRUCTION_SITES).length >= CFG.maxSites) return; // лимит на комнату
+  if (room.createConstructionSite(x, y, STRUCTURE_ROAD) === OK) delete heat[i];
+}
+
+function cleanHeat() {
+  for (const rn in Memory.rooms) {
+    const heat = Memory.rooms[rn].heat;
+    if (!heat) continue;
+    for (const k in heat) if (heat[k][0] - (Game.time - heat[k][1]) <= 0) delete heat[k];
+  }
+}
+
+// ---------- Карта и сводка для сайта ----------
+// Сегмент 1: крипы, запасы энергии, источники, контроллеры, стройка и сводка (часто)
+// Сегмент 2: расположение построек (раз в 100 тиков)
+
+const BODY = { work: 'W', carry: 'C', move: 'M', attack: 'A', ranged_attack: 'R', heal: 'H', claim: 'K', tough: 'T' };
+
+function bodyStr(c) {
+  let s = '';
+  for (const p of c.body) s += p.hits > 0 ? BODY[p.type] : BODY[p.type].toLowerCase();
+  return s;
+}
+
+function taskOf(c) {
+  const m = c.memory;
+  if (m.role !== 'worker') return '';
+  return m.full ? (m.task || 'idle') : 'harvest';
+}
+
+function makeStats() {
+  const roles = {};
+  let total = 0;
+  for (const name in Game.creeps) {
+    const m = Game.creeps[name].memory;
+    const r = roles[m.home] || (roles[m.home] = {});
+    r[m.role] = (r[m.role] || 0) + 1;
+    total++;
+  }
+  const byRoom = {};
+  for (const name in Game.spawns) {
+    const s = Game.spawns[name];
+    const b = byRoom[s.room.name] || (byRoom[s.room.name] = { num: s.memory.num, spawns: [] });
+    b.spawns.push(name);
+    if (s.memory.num < b.num) b.num = s.memory.num;
+  }
+  const bases = [];
+  for (const rn in byRoom) {
+    const room = Game.rooms[rn], c = room.controller;
+    const ext = room.find(FIND_MY_STRUCTURES, { filter: s => s.structureType === STRUCTURE_EXTENSION }).length;
+    bases.push({
+      num: byRoom[rn].num, room: rn, spawns: byRoom[rn].spawns,
+      rcl: c.level, progress: c.progress || 0, progressTotal: c.progressTotal || 0,
+      energy: room.energyAvailable, energyCap: room.energyCapacityAvailable,
+      ext: ext, extMax: CONTROLLER_STRUCTURES[STRUCTURE_EXTENSION][c.level] || 0,
+      sites: room.find(FIND_MY_CONSTRUCTION_SITES).length,
+      roles: roles[rn] || {}
+    });
+  }
+  bases.sort((a, b) => a.num - b.num);
+  const anySpawn = Game.spawns[Object.keys(Game.spawns)[0]];
+  return {
+    me: anySpawn ? anySpawn.owner.username : '',
+    gcl: Game.gcl.level, gclPct: Math.floor(Game.gcl.progress / Game.gcl.progressTotal * 100),
+    cpu: { used: Math.round(Game.cpu.getUsed() * 10) / 10, limit: Game.cpu.limit, bucket: Game.cpu.bucket },
+    creeps: total, bases: bases
+  };
+}
+
+function saveSegment(id, obj) {
+  const str = JSON.stringify(obj);
+  if (str.length > 100 * 1024) { console.log('Карта: сегмент ' + id + ' слишком большой, ' + str.length); return; }
+  RawMemory.segments[id] = str;
+}
+
+function writeMap() {
+  if (Memory.stats) delete Memory.stats; // старая сводка теперь живёт в сегменте
+  const rooms = {};
+  for (const rn in Game.rooms) {
+    const room = Game.rooms[rn];
+    const r = rooms[rn] = { c: [], st: [], src: [], cs: [] };
+    for (const c of room.find(FIND_CREEPS)) {
+      if (c.spawning) continue;
+      const mine = c.my ? 1 : 0;
+      r.c.push([c.pos.x, c.pos.y, c.name, mine, bodyStr(c), c.store.getUsedCapacity() || 0, c.store.getCapacity() || 0,
+        c.hits, c.hitsMax, c.ticksToLive || 0, mine ? (c.memory.role || '') : c.owner.username, mine ? taskOf(c) : '']);
+    }
+    for (const s of room.find(FIND_STRUCTURES)) {
+      if (s.store && s.structureType !== STRUCTURE_ROAD) {
+        r.st.push([s.pos.x, s.pos.y, s.store.getUsedCapacity(RESOURCE_ENERGY) || 0, s.store.getCapacity(RESOURCE_ENERGY) || 0]);
+      }
+    }
+    for (const s of room.find(FIND_SOURCES)) r.src.push([s.pos.x, s.pos.y, s.energy, s.energyCapacity, s.ticksToRegeneration || 0]);
+    const ctl = room.controller;
+    if (ctl) {
+      const who = ctl.owner ? ctl.owner.username : (ctl.reservation ? ctl.reservation.username + ' (резерв)' : '');
+      r.ctl = [ctl.pos.x, ctl.pos.y, ctl.level, ctl.progress || 0, ctl.progressTotal || 0, who, ctl.ticksToDowngrade || 0, ctl.my ? 1 : 0];
+    }
+    for (const s of room.find(FIND_CONSTRUCTION_SITES)) r.cs.push([s.pos.x, s.pos.y, s.structureType, s.progress, s.progressTotal, s.my ? 1 : 0]);
+  }
+  RawMemory.setActiveSegments([1, 2]);
+  saveSegment(1, { t: Game.time, at: Date.now(), stats: makeStats(), rooms: rooms });
+}
+
+function writeMapStatic() {
+  const rooms = {};
+  for (const rn in Game.rooms) {
+    const room = Game.rooms[rn];
+    const list = rooms[rn] = [];
+    for (const o of room.find(FIND_STRUCTURES)) {
+      if (o.structureType === STRUCTURE_CONTROLLER) continue;
+      list.push([o.pos.x, o.pos.y, o.structureType, o.hits || 0, o.hitsMax || 0, o.my ? 1 : (o.owner ? 2 : 0)]);
+    }
+    for (const m of room.find(FIND_MINERALS)) list.push([m.pos.x, m.pos.y, 'mineral', m.mineralAmount, 0, 0, m.mineralType]);
+  }
+  saveSegment(2, { t: Game.time, rooms: rooms });
+  Memory.mapStaticT = Game.time;
+}
+</script>
+
 <script>
 {
-  const $ = id => document.getElementById(id);
-  const ROLES = { worker: 'Рабочие ⛏', miner: 'Шахтёры', hauler: 'Носильщики', guard: 'Охранники', reserver: 'Резерваторы' };
-  let cfg = { url: '', shard: 'shard2' };
-  try { cfg = Object.assign(cfg, JSON.parse(localStorage.getItem('colony.site') || '{}')); } catch (e) {}
-  $('url').value = cfg.url; $('shard').value = cfg.shard;
-  let last = null, timer = null;
+// ================= ВНЕШНИЙ ВИД КАРТЫ: всё меняется здесь =================
+const LOOK = {
+  bg: '#0d0f10', plain: '#2b2e30', swamp: '#2a3520', wall: '#121415', roomLine: '#3b4246', roomName: '#6b7378',
+  road: '#5d6468', cwall: '#4a4f52', rampart: 'rgba(90,200,120,.30)',
+  energy: '#ffe56d', dark: '#1a1d1f', mine: '#e8e6df', enemy: '#ff5a4a', site: '#b7beb8',
+  spawn: '#ffe56d', extension: '#d8d2b0', container: '#a5845c', storage: '#c9b458', tower: '#9fb4c7', link: '#b98cff',
+  other: '#8a9196', mineral: '#e0e0e0', controller: '#3c4246', fog: 'rgba(13,15,16,.35)',
+  body: { W: '#ffe56d', C: '#8c8c8c', M: '#a9b7c6', A: '#f93842', R: '#5d80b2', H: '#65fd62', K: '#b99cfb', T: '#ffffff' },
+  emojiFromZoom: 9,  // с какого приближения показывать эмодзи (пикселей на клетку)
+  minZoom: 1, maxZoom: 48
+};
+const POLL_MS = 20000;
+// ============================================================================
 
-  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
-  const pct = (a, b) => b ? Math.max(0, Math.min(100, Math.round(a / b * 100))) : 0;
+const VER = '4';
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
+};
 
-  function status(text, bad) { $('st').textContent = text; $('st').className = 'st' + (bad ? ' bad' : ''); }
+// ---------- Вкладки ----------
+const tabs = document.querySelectorAll('.tabs button');
+function openTab(t) {
+  tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.t === t));
+  document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === 'p-' + t));
+  store.set('colony.tab', t);
+  if (t === 'map') resize();
+}
+document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (b) openTab(b.dataset.t); });
 
-  function meter(label, a, b) {
-    const m = el('div', 'meter');
-    const lab = el('div', 'lab'); lab.append(el('span', '', label), el('span', '', a + ' / ' + b));
-    const bar = el('div', 'bar'); const fill = el('i'); fill.style.width = pct(a, b) + '%'; bar.append(fill);
-    m.append(lab, bar); return m;
+// ---------- Справочники ----------
+const SAY = { harvest: ['⛏', 'Копает энергию у источника'], fill: ['🪂', 'Несёт энергию в спавн или экстеншены'], build: ['⚒', 'Строит'], repair: ['🔧', 'Чинит'], upgrade: ['🔬', 'Улучшает контроллер'], idle: ['❓', 'Задачи нет'] };
+const ROLES = { worker: 'Рабочий', miner: 'Шахтёр', hauler: 'Носильщик', guard: 'Охранник', reserver: 'Резерватор' };
+const ROLES_PL = { worker: 'Рабочие', miner: 'Шахтёры', hauler: 'Носильщики', guard: 'Охранники', reserver: 'Резерваторы' };
+const PARTS = { W: 'WORK', C: 'CARRY', M: 'MOVE', A: 'ATTACK', R: 'RANGED_ATTACK', H: 'HEAL', K: 'CLAIM', T: 'TOUGH' };
+const TYPES = { spawn: 'Спавн', extension: 'Экстеншен', road: 'Дорога', constructedWall: 'Стена', rampart: 'Рампарт', container: 'Контейнер', storage: 'Хранилище', tower: 'Башня', link: 'Линк', extractor: 'Экстрактор', lab: 'Лаборатория', terminal: 'Терминал', observer: 'Обсервер', powerSpawn: 'Пауэр-спавн', factory: 'Фабрика', nuker: 'Ядерка', keeperLair: 'Логово стража', portal: 'Портал', invaderCore: 'Ядро захватчиков', mineral: 'Минерал' };
+const FLAGS = [
+  ['ban', 'Здесь дорогу не строить. Ставь на клетку, где дорога не нужна.', 1],
+  ['res', 'Соседняя комната для добычи, цифра — номер базы: res1. Пока не работает.', 0],
+  ['con', 'Контейнер. Пока не работает.', 0], ['sto', 'Хранилище. Пока не работает.', 0],
+  ['tow', 'Башня. Пока не работает.', 0], ['lin', 'Линк. Пока не работает.', 0]
+];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+$('emo').innerHTML = Object.values(SAY).map(e => '<tr><td class="e">' + e[0] + '</td><td>' + e[1] + '</td></tr>').join('');
+$('flags').innerHTML = FLAGS.map(f => '<tr' + (f[2] ? '' : ' class="off"') + '><td class="f">' + f[0] + '</td><td>' + f[1] + '</td></tr>').join('');
+$('parts').innerHTML = Object.keys(PARTS).map(k => '<tr><td>' + PARTS[k] + '</td><td><span class="sw" style="background:' + LOOK.body[k] + '"></span></td></tr>').join('');
+
+// ---------- Настройки колонии и код ----------
+const KEY = 'screepsColony.settings';
+const F = [
+  {g:'Рабочие', id:'maxWorkers', l:'Сколько рабочих держать', h:'Больше этого числа спавн рабочих не делает.', d:6, min:1, max:30},
+  {g:'Рабочие', id:'smallUntil', l:'Маленькие рабочие, пока их не больше', h:'Пока рабочих столько или меньше, спавн делает их из той энергии, что есть, не дожидаясь полных экстеншенов.', d:3, min:0, max:30},
+  {g:'Рабочие', id:'workerMaxSets', l:'Наборов WORK+CARRY+MOVE в теле, максимум', h:'Один набор стоит 200 энергии.', d:5, min:1, max:16},
+  {g:'Рабочие', id:'repairPercent', l:'Чинить постройки при прочности ниже, %', h:'Рабочий чинит до полной прочности. Стены и рампарты не трогает.', d:50, min:1, max:100},
+  {g:'Дороги', id:'roadNew', l:'Очки новой клетке', h:'Сколько получает клетка, когда крип прошёл по ней впервые.', d:100, min:1, max:100000},
+  {g:'Дороги', id:'roadStep', l:'Очки за каждый проход', h:'Прибавка, когда крип снова прошёл по клетке. Убывание фиксированное: 1 очко за тик.', d:70, min:1, max:100000},
+  {g:'Дороги', id:'roadThreshold', l:'Порог для дороги', h:'Набрала клетка столько очков, и там закладывается дорога.', d:5000, min:1, max:1000000},
+  {g:'Стройка', id:'maxSites', l:'Стройплощадок в комнате одновременно, максимум', h:'Считается отдельно для каждой комнаты. Дороги закладываются, только пока площадок меньше этого числа.', d:4, min:1, max:100},
+  {g:'Стройка', id:'autoExtensions', l:'Ставить экстеншены сами', h:'Шахматкой вокруг спавна, по одному и только когда в комнате нет ни одной стройплощадки. Сколько всего, решает уровень контроллера.', d:true, b:true},
+  {g:'Карта и сводка', id:'mapEvery', l:'Обновлять карту и сводку раз в столько тиков', h:'Код пишет в сегменты памяти, где стоят крипы, что они делают и сколько энергии в постройках. Сайт забирает это раз в 20 секунд. Расположение построек обновляется раз в 100 тиков. 0 — не собирать.', d:4, min:0, max:1000}
+];
+const defaults = () => Object.fromEntries(F.map(f => [f.id, f.d]));
+function clean(src) {
+  const out = defaults();
+  for (const f of F) {
+    if (!src || !(f.id in src)) continue;
+    const v = src[f.id];
+    if (f.b) out[f.id] = !!v;
+    else { const n = Math.round(Number(v)); if (Number.isFinite(n)) out[f.id] = Math.min(f.max, Math.max(f.min, n)); }
   }
+  return out;
+}
+let S = clean(store.get(KEY, {}));
+function save() { $('saved').textContent = store.set(KEY, S) ? 'Сохранено' : 'Браузер не даёт сохранять'; }
+function renderForm() {
+  const groups = [...new Set(F.map(f => f.g))];
+  $('groups').innerHTML = groups.map(g => '<div class="grp"><h3>' + g + '</h3>' + F.filter(f => f.g === g).map(f =>
+    '<div class="row"><div><label for="f-' + f.id + '">' + f.l + '</label><small>' + f.h + '</small></div>' +
+    (f.b ? '<input type="checkbox" id="f-' + f.id + '"' + (S[f.id] ? ' checked' : '') + '>'
+         : '<input type="number" inputmode="numeric" id="f-' + f.id + '" min="' + f.min + '" max="' + f.max + '" value="' + S[f.id] + '">') +
+    '</div>').join('') + '</div>').join('');
+}
+function build() {
+  $('code').value = $('tpl').textContent.replace('/*VER*/', VER).replace('/*CFG*/', JSON.stringify(S, null, 2));
+  $('cfg').value = JSON.stringify({ app: 'screeps-colony', ver: VER, settings: S }, null, 1);
+}
+renderForm(); build();
+$('groups').addEventListener('input', ev => {
+  const el = ev.target, f = F.find(x => 'f-' + x.id === el.id); if (!f) return;
+  if (f.b) S[f.id] = el.checked;
+  else { if (el.value === '') return; S = clean(Object.assign({}, S, { [f.id]: el.value })); }
+  save(); build();
+});
+$('groups').addEventListener('change', ev => { const el = ev.target, f = F.find(x => 'f-' + x.id === el.id); if (f && !f.b) el.value = S[f.id]; });
+let armed = false;
+$('reset').addEventListener('click', () => {
+  if (!armed) { armed = true; $('reset').textContent = 'Точно сбросить? Нажми ещё раз'; setTimeout(() => { armed = false; $('reset').textContent = 'Вернуть значения по умолчанию'; }, 4000); return; }
+  armed = false; $('reset').textContent = 'Вернуть значения по умолчанию';
+  S = defaults(); save(); renderForm(); build();
+});
+function copy(ta, st) {
+  const done = ok => { $(st).textContent = ok ? 'Скопировано' : 'Не получилось. Выдели текст и скопируй вручную'; setTimeout(() => $(st).textContent = '', 3000); };
+  const fallback = () => { const el = $(ta); el.focus(); el.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} done(ok); };
+  try { navigator.clipboard.writeText($(ta).value).then(() => done(true), fallback); } catch (e) { fallback(); }
+}
+$('copyCode').addEventListener('click', () => copy('code', 'codeSt'));
+$('copyCfg').addEventListener('click', () => copy('cfg', 'cfgSt'));
+$('doImp').addEventListener('click', () => {
+  try { const o = JSON.parse($('imp').value); S = clean(o.settings || o); save(); renderForm(); build(); $('impSt').textContent = 'Загружено'; $('imp').value = ''; }
+  catch (e) { $('impSt').textContent = 'Не похоже на текст настроек'; }
+});
 
-  function render(s) {
-    const tiles = $('tiles'); tiles.textContent = '';
-    const tile = (big, small) => { const t = el('div', 'tile'); t.append(el('b', '', big), el('span', '', small)); tiles.append(t); };
-    tile(s.gcl, 'уровень GCL, ' + s.gclPct + '% до следующего');
-    tile(s.creeps, 'крипов всего');
-    tile(s.cpu.used + ' / ' + s.cpu.limit, 'CPU за тик');
-    tile(s.cpu.bucket, 'запас CPU');
+// ---------- Подключение ----------
+let link = Object.assign({ url: '', shard: 'shard2' }, store.get('colony.site', {}));
+$('url').value = link.url; $('shard').value = link.shard;
+$('saveLink').addEventListener('click', () => {
+  link = { url: $('url').value.trim().replace(/\/+$/, ''), shard: $('shard').value.trim() || 'shard2' };
+  $('linkSt').textContent = store.set('colony.site', link) ? 'Сохранено' : 'Браузер не даёт сохранять';
+  live = null; stat = null; poll();
+});
+const api = path => fetch(link.url.replace(/\/+$/, '') + path + (path.includes('?') ? '&' : '?') + 'shard=' + encodeURIComponent(link.shard)).then(r => r.json());
 
-    const bases = $('bases'); bases.textContent = '';
-    for (const b of s.bases) {
-      const box = el('section', 'base');
-      box.append(el('h2', '', 'База ' + b.num + ' · ' + b.room));
-      box.append(el('div', 'sub', 'Спавн: ' + b.spawns.join(', ')));
-      box.append(meter('Контроллер, уровень ' + b.rcl, b.progress, b.progressTotal));
-      box.append(meter('Энергия в спавне и экстеншенах', b.energy, b.energyCap));
-      const facts = el('div', 'facts');
-      const fact = (k, v) => { const d = el('div'); d.append(el('em', '', k + ': '), document.createTextNode(v)); facts.append(d); };
-      fact('Экстеншены', b.ext + ' из ' + b.extMax);
-      fact('Стройплощадки', b.sites);
-      for (const r in b.roles) fact(ROLES[r] || r, b.roles[r]);
-      box.append(facts);
-      bases.append(box);
+// ---------- Данные ----------
+let live = null, stat = null, lastErr = '', me = '';
+const terrain = {}; // комната -> canvas 50x50
+const loadingTerrain = {};
+
+async function poll() {
+  if (!link.url) { setStatus('Впиши адрес посредника во вкладке «Подключение».', true); return; }
+  try {
+    const d = await api('/map');
+    if (d.error) throw new Error(d.error);
+    if (!d.live) throw new Error('Данных карты пока нет. Проверь, что в игре стоит код версии 4.');
+    live = d.live; stat = d.stat; lastErr = ''; me = (live.stats && live.stats.me) || '';
+    queueLoads();
+    if (!fitted) fit();
+    renderStats(); draw();
+  } catch (e) {
+    lastErr = e instanceof TypeError ? 'Посредник не отвечает. Проверь адрес и ALLOWED_ORIGIN.' : 'Ошибка: ' + e.message;
+  }
+  showAge();
+}
+function setStatus(text, bad) {
+  for (const id of ['mapSt', 'statSt']) { $(id).textContent = text; $(id).classList.toggle('bad', !!bad); }
+}
+function showAge() {
+  if (lastErr) { setStatus(lastErr, true); return; }
+  if (!live) return;
+  const sec = Math.round((Date.now() - live.at) / 1000);
+  setStatus('Тик ' + live.t + ' · ' + (sec < 90 ? sec + ' с' : Math.round(sec / 60) + ' мин') + ' назад');
+}
+// Комнаты с обзором (есть данные из игры)
+function dataRooms() {
+  const set = new Set(Object.keys((live && live.rooms) || {}));
+  for (const k of Object.keys((stat && stat.rooms) || {})) set.add(k);
+  return [...set].filter(n => roomXY(n));
+}
+// Плюс соседи: на NEAR комнат во все стороны от крайних
+const NEAR = 2;
+function roomNames() {
+  const own = dataRooms(); if (!own.length) return [];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const n of own) { const p = roomXY(n); x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
+  const out = [];
+  for (let x = x0 - NEAR; x <= x1 + NEAR; x++) for (let y = y0 - NEAR; y <= y1 + NEAR; y++) out.push(roomName(x, y));
+  return out;
+}
+
+// Рельеф и объекты соседних комнат грузим по одной, чтобы не упереться в лимит Screeps
+const far = {};          // комната без обзора -> [[x, y, тип, доп, владелец]]
+const queue = [], queued = new Set();
+let pumping = false;
+function queueLoads() {
+  const own = new Set(dataRooms());
+  for (const rn of [...own, ...roomNames()]) {
+    if (!terrain[rn] && !queued.has('t' + rn)) { queued.add('t' + rn); queue.push(['t', rn]); }
+    if (!own.has(rn) && !far[rn] && !queued.has('o' + rn)) { queued.add('o' + rn); queue.push(['o', rn]); }
+  }
+  pump();
+}
+async function pump() {
+  if (pumping) return; pumping = true;
+  while (queue.length) {
+    const [kind, rn] = queue.shift();
+    const hit = kind === 't' ? await loadTerrain(rn) : await loadObjects(rn);
+    if (hit) await new Promise(r => setTimeout(r, 400));
+  }
+  pumping = false;
+}
+async function loadObjects(rn) {
+  const key = 'colony.obj.' + link.shard + '.' + rn;
+  const c = store.get(key, null);
+  if (c && Date.now() - c.at < 6 * 3600 * 1000) { far[rn] = c.list; draw(); return false; }
+  try { const d = await api('/objects?room=' + rn); if (d.objects) { far[rn] = d.objects; store.set(key, { at: Date.now(), list: d.objects }); draw(); } } catch (e) {}
+  return true;
+}
+async function loadTerrain(rn) {
+  if (terrain[rn] || loadingTerrain[rn]) return false;
+  loadingTerrain[rn] = true;
+  const key = 'colony.terrain.' + link.shard + '.' + rn;
+  let t = store.get(key, null), fetched = false;
+  if (!t) {
+    fetched = true;
+    try { const d = await api('/terrain?room=' + rn); t = d.terrain || ''; store.set(key, t); } catch (e) {}
+  }
+  loadingTerrain[rn] = false;
+  if (!t) { terrain[rn] = 'none'; return fetched; }
+  const c = document.createElement('canvas'); c.width = c.height = 50;
+  const g = c.getContext('2d'), img = g.createImageData(50, 50);
+  const col = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const P = col(LOOK.plain), W = col(LOOK.wall), SW = col(LOOK.swamp);
+  for (let i = 0; i < 2500; i++) {
+    const v = +t[i], rgb = (v & 1) ? W : (v & 2) ? SW : P;
+    img.data.set([rgb[0], rgb[1], rgb[2], 255], i * 4); // индекс = y*50 + x
+  }
+  g.putImageData(img, 0, 0);
+  terrain[rn] = c; draw();
+  return fetched;
+}
+
+// ---------- Координаты ----------
+function roomXY(name) {
+  const m = /^([WE])(\d+)([NS])(\d+)$/.exec(name); if (!m) return null;
+  return [m[1] === 'W' ? -(+m[2]) - 1 : +m[2], m[3] === 'N' ? -(+m[4]) - 1 : +m[4]];
+}
+function roomName(rx, ry) { return (rx < 0 ? 'W' + (-rx - 1) : 'E' + rx) + (ry < 0 ? 'N' + (-ry - 1) : 'S' + ry); }
+
+// ---------- Холст и управление ----------
+const cv = $('cv'), ctx = cv.getContext('2d');
+let view = { x: 0, y: 0, s: 12 }, fitted = false, W = 0, H = 0, dpr = 1;
+function resize() {
+  const r = cv.getBoundingClientRect(); if (!r.width) return;
+  dpr = window.devicePixelRatio || 1; W = r.width; H = r.height;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); draw();
+}
+const ro = new ResizeObserver(resize); ro.observe(cv);
+function fit() {
+  const names = roomNames(); if (!names.length || !W) return;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const n of names) { const p = roomXY(n); if (!p) continue; x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0] + 1); y1 = Math.max(y1, p[1] + 1); }
+  const w = (x1 - x0) * 50, h = (y1 - y0) * 50;
+  view.s = Math.max(LOOK.minZoom, Math.min(LOOK.maxZoom, Math.min(W / w, H / h) * 0.94));
+  view.x = x0 * 50 + w / 2 - W / 2 / view.s; view.y = y0 * 50 + h / 2 - H / 2 / view.s;
+  fitted = true; draw();
+}
+$('fit').addEventListener('click', fit);
+function zoomAt(px, py, k) {
+  const s2 = Math.max(LOOK.minZoom, Math.min(LOOK.maxZoom, view.s * k));
+  const wx = view.x + px / view.s, wy = view.y + py / view.s;
+  view.s = s2; view.x = wx - px / s2; view.y = wy - py / s2; draw();
+}
+const pts = new Map(); let moved = false, pinch = 0;
+cv.addEventListener('pointerdown', e => {
+  cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY });
+  moved = false; if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a.x - b.x, a.y - b.y); }
+  cv.classList.add('drag');
+});
+cv.addEventListener('pointermove', e => {
+  const p = pts.get(e.pointerId);
+  if (!p) { if (e.pointerType === 'mouse') showTip(e); return; }
+  if (Math.hypot(e.clientX - p.sx, e.clientY - p.sy) > 6) moved = true;
+  if (pts.size === 1) { view.x -= (e.clientX - p.x) / view.s; view.y -= (e.clientY - p.y) / view.s; hideTip(); draw(); }
+  p.x = e.clientX; p.y = e.clientY;
+  if (pts.size === 2) {
+    const [a, b] = [...pts.values()], d = Math.hypot(a.x - b.x, a.y - b.y), r = cv.getBoundingClientRect();
+    if (pinch) zoomAt((a.x + b.x) / 2 - r.left, (a.y + b.y) / 2 - r.top, d / pinch);
+    pinch = d;
+  }
+});
+function up(e) {
+  const wasTap = !moved && pts.size === 1;
+  pts.delete(e.pointerId); if (pts.size < 2) pinch = 0;
+  if (!pts.size) cv.classList.remove('drag');
+  if (wasTap && e.pointerType !== 'mouse') showTip(e, true);
+}
+cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hideTip(); });
+cv.addEventListener('wheel', e => { e.preventDefault(); const r = cv.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015)); }, { passive: false });
+
+// ---------- Рисование ----------
+let raf = 0;
+function draw() { if (!raf) raf = requestAnimationFrame(paint); }
+function circle(x, y, r, fill, stroke, lw) {
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+}
+function paint() {
+  raf = 0; if (!W) return;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = LOOK.bg; ctx.fillRect(0, 0, W, H);
+  const s = view.s;
+  for (const rn of roomNames()) {
+    const p = roomXY(rn); if (!p) continue;
+    const ox = (p[0] * 50 - view.x) * s, oy = (p[1] * 50 - view.y) * s, size = 50 * s;
+    if (ox > W || oy > H || ox + size < 0 || oy + size < 0) continue;
+    if (terrain[rn] === 'none') continue; // комнаты нет (край мира)
+    if (terrain[rn]) { ctx.imageSmoothingEnabled = false; ctx.drawImage(terrain[rn], ox, oy, size, size); }
+    else { ctx.fillStyle = LOOK.plain; ctx.fillRect(ox, oy, size, size); }
+    const seen = !!(live && live.rooms && live.rooms[rn]);
+    if (!seen) { ctx.fillStyle = LOOK.fog; ctx.fillRect(ox, oy, size, size); }
+    ctx.strokeStyle = LOOK.roomLine; ctx.lineWidth = 1; ctx.strokeRect(ox + .5, oy + .5, size - 1, size - 1);
+    const at = (x, y) => [ox + (x + .5) * s, oy + (y + .5) * s];
+    const lr = live && live.rooms && live.rooms[rn];
+    const stores = {};
+    if (lr) for (const st of lr.st) stores[st[0] * 50 + st[1]] = st;
+
+    // постройки
+    const list = (stat && stat.rooms && stat.rooms[rn]) || [];
+    for (const o of list) if (o[2] === 'road') { const [cx, cy] = at(o[0], o[1]); ctx.fillStyle = LOOK.road; ctx.fillRect(cx - s * .18, cy - s * .18, s * .36, s * .36); }
+    for (const o of list) {
+      if (o[2] === 'road') continue;
+      const [cx, cy] = at(o[0], o[1]), st = stores[o[0] * 50 + o[1]], fillK = st && st[3] ? st[2] / st[3] : 0;
+      const enemy = o[5] === 2 ? LOOK.enemy : null;
+      switch (o[2]) {
+        case 'constructedWall': ctx.fillStyle = LOOK.cwall; ctx.fillRect(cx - s / 2, cy - s / 2, s, s); break;
+        case 'rampart': ctx.fillStyle = enemy ? 'rgba(255,90,74,.3)' : LOOK.rampart; ctx.fillRect(cx - s / 2, cy - s / 2, s, s); break;
+        case 'spawn': circle(cx, cy, s * .55, LOOK.dark, enemy || LOOK.spawn, s * .12); if (fillK) circle(cx, cy, s * .38 * Math.sqrt(fillK), LOOK.energy); break;
+        case 'extension': circle(cx, cy, s * .32, LOOK.dark, enemy || LOOK.extension, s * .07); if (fillK) circle(cx, cy, s * .24 * Math.sqrt(fillK), LOOK.energy); break;
+        case 'container': ctx.fillStyle = LOOK.container; ctx.fillRect(cx - s * .3, cy - s * .35, s * .6, s * .7); if (fillK) { ctx.fillStyle = LOOK.energy; const h = s * .6 * fillK; ctx.fillRect(cx - s * .22, cy + s * .3 - h, s * .44, h); } break;
+        case 'storage': ctx.fillStyle = enemy || LOOK.storage; ctx.fillRect(cx - s * .45, cy - s * .5, s * .9, s); break;
+        case 'tower': circle(cx, cy, s * .42, LOOK.dark, enemy || LOOK.tower, s * .1); circle(cx, cy, s * .15, enemy || LOOK.tower); break;
+        case 'link': ctx.fillStyle = enemy || LOOK.link; ctx.beginPath(); ctx.moveTo(cx, cy - s * .38); ctx.lineTo(cx + s * .3, cy); ctx.lineTo(cx, cy + s * .38); ctx.lineTo(cx - s * .3, cy); ctx.fill(); break;
+        case 'mineral': circle(cx, cy, s * .38, LOOK.dark, LOOK.mineral, s * .1); break;
+        default: circle(cx, cy, s * .35, enemy || LOOK.other);
+      }
     }
-    if (!s.bases.length) bases.append(el('p', 'st', 'Баз нет.'));
-  }
-
-  function showAge() {
-    if (!last) return;
-    const sec = Math.round((Date.now() - last.at) / 1000);
-    status('Тик ' + last.t + ', данные ' + (sec < 60 ? sec + ' с' : Math.round(sec / 60) + ' мин') + ' назад. Обновляется раз в минуту.');
-  }
-
-  async function load() {
-    if (!cfg.url) { status('Открой «Подключение» внизу и впиши адрес посредника.'); $('setup').open = true; return; }
-    try {
-      const res = await fetch(cfg.url.replace(/\/+$/, '') + '/stats?shard=' + encodeURIComponent(cfg.shard || 'shard2'));
-      const body = await res.json();
-      if (body.error) { status('Ошибка: ' + body.error, true); return; }
-      if (!body.stats) { status('Сводки в памяти пока нет. Проверь, что в игре стоит код версии 3.', true); return; }
-      last = body.stats; render(last); showAge();
-    } catch (e) {
-      status('Посредник не отвечает. Проверь адрес и ALLOWED_ORIGIN в воркере.', true);
+    if (!lr) {
+      for (const o of far[rn] || []) {
+        const [cx, cy] = at(o[0], o[1]);
+        if (o[2] === 'source') { ctx.globalAlpha = .75; ctx.fillStyle = LOOK.energy; ctx.fillRect(cx - s * .4, cy - s * .4, s * .8, s * .8); ctx.globalAlpha = 1; }
+        else if (o[2] === 'mineral') circle(cx, cy, s * .38, LOOK.dark, LOOK.mineral, s * .1);
+        else if (o[2] === 'controller') {
+          const mine = me && o[4] === me;
+          circle(cx, cy, s * .7, LOOK.controller, mine ? LOOK.energy : (o[4] ? LOOK.enemy : LOOK.other), s * .1);
+          if (o[3] && s >= 8) { ctx.fillStyle = LOOK.mine; ctx.font = '700 ' + Math.round(s * .7) + 'px Rubik, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o[3], cx, cy + 1); }
+        }
+        else if (o[2] === 'keeperLair') { ctx.fillStyle = LOOK.enemy; ctx.fillRect(cx - s * .4, cy - s * .4, s * .8, s * .8); }
+        else if (o[2] === 'portal') circle(cx, cy, s * .45, LOOK.link);
+      }
+      ctx.fillStyle = LOOK.roomName; ctx.font = '600 ' + Math.max(11, Math.min(16, s * 1.2)) + 'px Rubik, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(rn, ox + 6, oy + 5);
+      continue;
     }
+    // источники и контроллер
+    for (const so of lr.src) { const [cx, cy] = at(so[0], so[1]); ctx.globalAlpha = .3 + .7 * (so[3] ? so[2] / so[3] : 0); ctx.fillStyle = LOOK.energy; ctx.fillRect(cx - s * .4, cy - s * .4, s * .8, s * .8); ctx.globalAlpha = 1; }
+    if (lr.ctl) {
+      const c = lr.ctl, [cx, cy] = at(c[0], c[1]);
+      circle(cx, cy, s * .7, LOOK.controller, c[7] ? LOOK.energy : (c[5] ? LOOK.enemy : LOOK.other), s * .1);
+      if (s >= 8) { ctx.fillStyle = LOOK.mine; ctx.font = '700 ' + Math.round(s * .7) + 'px Rubik, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(c[2], cx, cy + 1); }
+    }
+    // стройплощадки
+    for (const cs of lr.cs) {
+      const [cx, cy] = at(cs[0], cs[1]);
+      ctx.setLineDash([s * .12, s * .1]); circle(cx, cy, s * .32, null, cs[5] ? LOOK.site : LOOK.enemy, Math.max(1, s * .07)); ctx.setLineDash([]);
+      if (cs[4]) circle(cx, cy, s * .2 * Math.sqrt(cs[3] / cs[4]), cs[5] ? LOOK.site : LOOK.enemy);
+    }
+    // крипы
+    for (const c of lr.c) {
+      const [cx, cy] = at(c[0], c[1]), body = c[4], n = body.length || 1;
+      circle(cx, cy, s * .36, LOOK.dark);
+      for (let i = 0; i < body.length; i++) {
+        const ch = body[i], k = ch.toUpperCase();
+        ctx.beginPath(); ctx.arc(cx, cy, s * .38, -Math.PI / 2 + i / n * Math.PI * 2 + .04, -Math.PI / 2 + (i + 1) / n * Math.PI * 2 - .04);
+        ctx.strokeStyle = LOOK.body[k] || LOOK.other; ctx.globalAlpha = ch === k ? 1 : .25; ctx.lineWidth = s * .13; ctx.stroke(); ctx.globalAlpha = 1;
+      }
+      if (c[6] && c[5]) circle(cx, cy, s * .24 * Math.sqrt(c[5] / c[6]), LOOK.energy);
+      if (!c[3]) circle(cx, cy, s * .5, null, LOOK.enemy, Math.max(1.5, s * .06));
+      const say = SAY[c[11]];
+      if (say && s >= LOOK.emojiFromZoom) { ctx.font = Math.round(Math.max(11, s * .6)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(say[0], cx, cy - s * .45); }
+    }
+    { ctx.fillStyle = LOOK.roomName; ctx.font = '600 ' + Math.max(11, Math.min(16, s * 1.2)) + 'px Rubik, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(rn, ox + 6, oy + 5); }
   }
+  if (!roomNames().length) { ctx.fillStyle = LOOK.roomName; ctx.font = '16px Rubik'; ctx.textAlign = 'center'; ctx.fillText('Карта появится, когда придут данные', W / 2, H / 2); }
+}
 
-  $('save').addEventListener('click', () => {
-    cfg = { url: $('url').value.trim(), shard: $('shard').value.trim() || 'shard2' };
-    try { localStorage.setItem('colony.site', JSON.stringify(cfg)); } catch (e) {}
-    load();
-  });
+// ---------- Подсказки ----------
+const tip = $('tip');
+function hideTip() { tip.style.display = 'none'; }
+function line(parts) { const d = document.createElement('div'); for (const [t, cls] of parts) { const e = document.createElement(cls || 'span'); e.textContent = t; d.append(e); } return d; }
+function bodyText(b) {
+  const cnt = {}; let hurt = 0;
+  for (const ch of b) { const k = ch.toUpperCase(); cnt[k] = (cnt[k] || 0) + 1; if (ch !== k) hurt++; }
+  return Object.keys(cnt).map(k => PARTS[k] + '×' + cnt[k]).join(', ') + (hurt ? ' (повреждено: ' + hurt + ')' : '');
+}
+function showTip(e, pinned) {
+  const r = cv.getBoundingClientRect();
+  const wx = view.x + (e.clientX - r.left) / view.s, wy = view.y + (e.clientY - r.top) / view.s;
+  const rx = Math.floor(wx / 50), ry = Math.floor(wy / 50), x = Math.floor(wx - rx * 50), y = Math.floor(wy - ry * 50);
+  const rn = roomName(rx, ry), lr = live && live.rooms && live.rooms[rn], sl = (stat && stat.rooms && stat.rooms[rn]) || [];
+  const blocks = [];
+  const add = rows => { const b = document.createElement('div'); rows.forEach(rw => b.append(line(rw))); blocks.push(b); };
+  if (lr) {
+    for (const c of lr.c) if (c[0] === x && c[1] === y) {
+      const rows = [[[c[3] ? 'Крип ' + c[2] : 'Чужой крип ' + c[2], 'b']]];
+      if (c[3]) rows.push([['Роль: ', 'em'], [ROLES[c[10]] || c[10] || '—']]);
+      else rows.push([['Хозяин: ', 'em'], [c[10]]]);
+      if (SAY[c[11]]) rows.push([['Делает: ', 'em'], [SAY[c[11]][0] + ' ' + SAY[c[11]][1]]]);
+      rows.push([['Несёт: ', 'em'], [c[5] + ' из ' + c[6]]]);
+      rows.push([['Тело: ', 'em'], [bodyText(c[4])]]);
+      rows.push([['Здоровье: ', 'em'], [c[7] + ' / ' + c[8]]]);
+      if (c[9]) rows.push([['Жить осталось: ', 'em'], [c[9] + ' тиков']]);
+      add(rows);
+    }
+    for (const so of lr.src) if (so[0] === x && so[1] === y)
+      add([[['Источник', 'b']], [['Энергия: ', 'em'], [so[2] + ' / ' + so[3]]]].concat(so[4] ? [[['Восстановится через: ', 'em'], [so[4] + ' тиков']]] : []));
+    if (lr.ctl && lr.ctl[0] === x && lr.ctl[1] === y) {
+      const c = lr.ctl, rows = [[['Контроллер, уровень ' + c[2], 'b']]];
+      if (c[4]) rows.push([['Прогресс: ', 'em'], [c[3] + ' / ' + c[4] + ' (' + Math.floor(c[3] / c[4] * 100) + '%)']]);
+      rows.push([['Владелец: ', 'em'], [c[5] || 'никто']]);
+      if (c[6]) rows.push([['До понижения: ', 'em'], [c[6] + ' тиков']]);
+      add(rows);
+    }
+    for (const cs of lr.cs) if (cs[0] === x && cs[1] === y)
+      add([[[(cs[5] ? 'Стройплощадка: ' : 'Чужая стройплощадка: ') + (TYPES[cs[2]] || cs[2]), 'b']], [['Готово: ', 'em'], [Math.floor(cs[3] / cs[4] * 100) + '% (' + cs[3] + ' / ' + cs[4] + ')']]]);
+  }
+  if (!lr) for (const o of far[rn] || []) if (o[0] === x && o[1] === y) {
+    if (o[2] === 'source') add([[['Источник', 'b']], [['Обзора нет, энергию не видно', 'em']]]);
+    else if (o[2] === 'mineral') add([[['Минерал ' + (o[3] || ''), 'b']]]);
+    else if (o[2] === 'controller') add([[['Контроллер' + (o[3] ? ', уровень ' + o[3] : ''), 'b']], [['Владелец: ', 'em'], [o[4] || 'никто']]]);
+    else if (o[2] === 'keeperLair') add([[['Логово стража', 'b']]]);
+    else if (o[2] === 'portal') add([[['Портал', 'b']]]);
+  }
+  for (const o of sl) if (o[0] === x && o[1] === y) {
+    const rows = [[[(o[5] === 2 ? 'Чужое: ' : '') + (TYPES[o[2]] || o[2]), 'b']]];
+    if (o[2] === 'mineral') rows.push([['Запас: ', 'em'], [o[3] + ' ' + (o[6] || '')]]);
+    else if (o[4]) rows.push([['Прочность: ', 'em'], [o[3] + ' / ' + o[4]]]);
+    const st = lr && lr.st.find(q => q[0] === x && q[1] === y);
+    if (st && st[3]) rows.push([['Энергия: ', 'em'], [st[2] + ' / ' + st[3]]]);
+    add(rows);
+  }
+  if (!blocks.length) { if (pinned || e.pointerType === 'mouse') hideTip(); return; }
+  tip.textContent = '';
+  blocks.forEach((b, i) => { if (i) { const sep = document.createElement('div'); sep.className = 'sep'; tip.append(sep); } tip.append(b); });
+  const foot = document.createElement('div'); foot.style.cssText = 'color:var(--mute);font-size:12px;margin-top:6px'; foot.textContent = rn + ' · ' + x + ', ' + y; tip.append(foot);
+  tip.style.display = 'block';
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  let left = e.clientX + 14, top = e.clientY + 14;
+  if (left + tw > innerWidth - 8) left = e.clientX - tw - 14;
+  if (top + th > innerHeight - 8) top = e.clientY - th - 14;
+  tip.style.left = Math.max(8, left) + 'px'; tip.style.top = Math.max(8, top) + 'px';
+}
 
-  load();
-  timer = setInterval(load, 60000);
-  setInterval(showAge, 5000);
+// ---------- Сводка ----------
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+function meter(label, a, b) {
+  const m = el('div', 'meter'), lab = el('div', 'lab'); lab.append(el('span', '', label), el('span', '', a + ' / ' + b));
+  const bar = el('div', 'mbar'), fill = el('i'); fill.style.width = (b ? Math.min(100, a / b * 100) : 0) + '%'; bar.append(fill);
+  m.append(lab, bar); return m;
+}
+function renderStats() {
+  const s = live && live.stats; if (!s) return;
+  const tiles = $('tiles'); tiles.textContent = '';
+  const tile = (big, small) => { const t = el('div', 'tile'); t.append(el('b', '', big), el('span', '', small)); tiles.append(t); };
+  tile(s.gcl, 'уровень GCL, ' + s.gclPct + '% до следующего');
+  tile(s.creeps, 'крипов всего');
+  tile(s.cpu.used + ' / ' + s.cpu.limit, 'CPU за тик');
+  tile(s.cpu.bucket, 'запас CPU');
+  const bases = $('bases'); bases.textContent = '';
+  for (const b of s.bases) {
+    const box = el('section', 'base');
+    box.append(el('h3', '', 'База ' + b.num + ' · ' + b.room), el('div', 'sub', 'Спавн: ' + b.spawns.join(', ')));
+    box.append(meter('Контроллер, уровень ' + b.rcl, b.progress, b.progressTotal), meter('Энергия в спавне и экстеншенах', b.energy, b.energyCap));
+    const facts = el('div', 'facts');
+    const fact = (k, v) => { const d = el('div'); d.append(el('em', '', k + ': '), document.createTextNode(v)); facts.append(d); };
+    fact('Экстеншены', b.ext + ' из ' + b.extMax); fact('Стройплощадки', b.sites);
+    for (const r in b.roles) fact(ROLES_PL[r] || r, b.roles[r]);
+    box.append(facts); bases.append(box);
+  }
+}
+
+// ---------- Запуск ----------
+openTab(store.get('colony.tab', 'map'));
+poll();
+setInterval(() => { if (!document.hidden) poll(); }, POLL_MS);
+setInterval(showAge, 5000);
 }
 </script>
 </body>
