@@ -389,9 +389,16 @@ function trackStep(c) {
   const m = c.memory, p = c.pos, i = p.x * 50 + p.y;
   if (m.lp === i && m.lr === p.roomName) return;
   const prev = m.lp, prevRoom = m.lr, worked = m.wk;
+  if (prev !== undefined && prevRoom === p.roomName) m.dir = dirOf(p.x - Math.floor(prev / 50), p.y - prev % 50);
   m.lp = i; m.lr = p.roomName; m.wk = false;
   if (prev === undefined || worked) return; // где крип работал на месте, дорогу не считаем
   addHeat(prevRoom, prev);
+}
+
+// Направление шага как в игре: 1 вверх, дальше по часовой до 8
+function dirOf(dx, dy) {
+  dx = Math.sign(dx); dy = Math.sign(dy);
+  return [[8, 1, 2], [7, 0, 3], [6, 5, 4]][dy + 1][dx + 1] || undefined;
 }
 
 function addHeat(roomName, i) {
@@ -488,6 +495,8 @@ function saveSegment(id, obj) {
 
 function writeMap() {
   if (Memory.stats) delete Memory.stats; // старая сводка теперь живёт в сегменте
+  const counts = Memory.mapCount || {};
+  let changed = false;
   const rooms = {};
   for (const rn in Game.rooms) {
     const room = Game.rooms[rn];
@@ -496,9 +505,12 @@ function writeMap() {
       if (c.spawning) continue;
       const mine = c.my ? 1 : 0;
       r.c.push([c.pos.x, c.pos.y, c.name, mine, bodyStr(c), c.store.getUsedCapacity() || 0, c.store.getCapacity() || 0,
-        c.hits, c.hitsMax, c.ticksToLive || 0, mine ? (c.memory.role || '') : c.owner.username, mine ? taskOf(c) : '']);
+        c.hits, c.hitsMax, c.ticksToLive || 0, mine ? (c.memory.role || '') : c.owner.username, mine ? taskOf(c) : '',
+        mine ? (c.memory.dir || 0) : 0]);
     }
-    for (const s of room.find(FIND_STRUCTURES)) {
+    const all = room.find(FIND_STRUCTURES);
+    if (counts[rn] !== all.length) changed = true; // что-то достроили или разрушили
+    for (const s of all) {
       if (s.store && s.structureType !== STRUCTURE_ROAD) {
         r.st.push([s.pos.x, s.pos.y, s.store.getUsedCapacity(RESOURCE_ENERGY) || 0, s.store.getCapacity(RESOURCE_ENERGY) || 0]);
       }
@@ -511,16 +523,19 @@ function writeMap() {
     }
     for (const s of room.find(FIND_CONSTRUCTION_SITES)) r.cs.push([s.pos.x, s.pos.y, s.structureType, s.progress, s.progressTotal, s.my ? 1 : 0]);
   }
+  if (changed) writeMapStatic();
   RawMemory.setActiveSegments([1, 2]);
-  saveSegment(1, { t: Game.time, at: Date.now(), stats: makeStats(), rooms: rooms });
+  saveSegment(1, { t: Game.time, at: Date.now(), staticT: Memory.mapStaticT, stats: makeStats(), rooms: rooms });
 }
 
 function writeMapStatic() {
-  const rooms = {};
+  const rooms = {}, counts = {};
   for (const rn in Game.rooms) {
     const room = Game.rooms[rn];
     const list = rooms[rn] = [];
-    for (const o of room.find(FIND_STRUCTURES)) {
+    const all = room.find(FIND_STRUCTURES);
+    counts[rn] = all.length;
+    for (const o of all) {
       if (o.structureType === STRUCTURE_CONTROLLER) continue;
       list.push([o.pos.x, o.pos.y, o.structureType, o.hits || 0, o.hitsMax || 0, o.my ? 1 : (o.owner ? 2 : 0)]);
     }
@@ -528,6 +543,7 @@ function writeMapStatic() {
   }
   saveSegment(2, { t: Game.time, rooms: rooms });
   Memory.mapStaticT = Game.time;
+  Memory.mapCount = counts;
 }
 </script>
 
@@ -541,13 +557,14 @@ const LOOK = {
   spawn: '#ffe56d', extension: '#d8d2b0', container: '#a5845c', storage: '#c9b458', tower: '#9fb4c7', link: '#b98cff',
   other: '#8a9196', mineral: '#e0e0e0', controller: '#3c4246', fog: 'rgba(13,15,16,.35)',
   body: { W: '#ffe56d', C: '#8c8c8c', M: '#a9b7c6', A: '#f93842', R: '#5d80b2', H: '#65fd62', K: '#b99cfb', T: '#ffffff' },
+  bubble: 'rgba(16,18,19,.62)', bubbleLine: 'rgba(232,230,223,.35)',
   emojiFromZoom: 9,  // с какого приближения показывать эмодзи (пикселей на клетку)
   minZoom: 1, maxZoom: 48
 };
 const POLL_MS = 20000;
 // ============================================================================
 
-const VER = '4';
+const VER = '5';
 const $ = id => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -593,7 +610,7 @@ const F = [
   {g:'Дороги', id:'roadThreshold', l:'Порог для дороги', h:'Набрала клетка столько очков, и там закладывается дорога.', d:5000, min:1, max:1000000},
   {g:'Стройка', id:'maxSites', l:'Стройплощадок в комнате одновременно, максимум', h:'Считается отдельно для каждой комнаты. Дороги закладываются, только пока площадок меньше этого числа.', d:4, min:1, max:100},
   {g:'Стройка', id:'autoExtensions', l:'Ставить экстеншены сами', h:'Шахматкой вокруг спавна, по одному и только когда в комнате нет ни одной стройплощадки. Сколько всего, решает уровень контроллера.', d:true, b:true},
-  {g:'Карта и сводка', id:'mapEvery', l:'Обновлять карту и сводку раз в столько тиков', h:'Код пишет в сегменты памяти, где стоят крипы, что они делают и сколько энергии в постройках. Сайт забирает это раз в 20 секунд. Расположение построек обновляется раз в 100 тиков. 0 — не собирать.', d:4, min:0, max:1000}
+  {g:'Карта и сводка', id:'mapEvery', l:'Обновлять карту и сводку раз в столько тиков', h:'Код пишет в сегменты памяти, где стоят крипы, что они делают и сколько энергии в постройках. Сайт забирает это раз в 20 секунд. Расположение построек записывается сразу, как только что-то достроили или разрушили, а прочность — раз в 100 тиков. 0 — не собирать.', d:4, min:0, max:1000}
 ];
 const defaults = () => Object.fromEntries(F.map(f => [f.id, f.d]));
 function clean(src) {
@@ -666,8 +683,8 @@ async function poll() {
   try {
     const d = await api('/map');
     if (d.error) throw new Error(d.error);
-    if (!d.live) throw new Error('Данных карты пока нет. Проверь, что в игре стоит код версии 4.');
-    live = d.live; stat = d.stat; lastErr = ''; me = (live.stats && live.stats.me) || '';
+    if (!d.live) throw new Error('Данных карты пока нет. Проверь, что в игре стоит код версии 5.');
+    trackDirs(d.live); live = d.live; stat = d.stat; lastErr = ''; me = (live.stats && live.stats.me) || '';
     queueLoads();
     if (!fitted) fit();
     renderStats(); draw();
@@ -752,6 +769,21 @@ async function loadTerrain(rn) {
   g.putImageData(img, 0, 0);
   terrain[rn] = c; draw();
   return fetched;
+}
+
+// ---------- Куда смотрят крипы ----------
+// Свои: направление последнего шага присылает код. Чужие: считаем по сдвигу с прошлого обновления.
+const dirs = {}, lastPos = {};
+function trackDirs(nl) {
+  for (const rn in (nl.rooms || {})) for (const c of nl.rooms[rn].c) {
+    const prev = lastPos[c[2]];
+    if (c[12]) dirs[c[2]] = c[12];
+    else if (prev && prev[2] === rn && (prev[0] !== c[0] || prev[1] !== c[1])) {
+      const dx = Math.sign(c[0] - prev[0]), dy = Math.sign(c[1] - prev[1]);
+      dirs[c[2]] = [[8, 1, 2], [7, 0, 3], [6, 5, 4]][dy + 1][dx + 1];
+    }
+    lastPos[c[2]] = [c[0], c[1], rn];
+  }
 }
 
 // ---------- Координаты ----------
@@ -890,19 +922,40 @@ function paint() {
       ctx.setLineDash([s * .12, s * .1]); circle(cx, cy, s * .32, null, cs[5] ? LOOK.site : LOOK.enemy, Math.max(1, s * .07)); ctx.setLineDash([]);
       if (cs[4]) circle(cx, cy, s * .2 * Math.sqrt(cs[3] / cs[4]), cs[5] ? LOOK.site : LOOK.enemy);
     }
-    // крипы
+    // крипы: передние части тела к носу, MOVE сзади
     for (const c of lr.c) {
-      const [cx, cy] = at(c[0], c[1]), body = c[4], n = body.length || 1;
+      const [cx, cy] = at(c[0], c[1]), dir = dirs[c[2]] || 0;
+      const face = -Math.PI / 2 + (dir ? (dir - 1) * Math.PI / 4 : 0);
+      const front = [...c[4]].filter(ch => ch.toUpperCase() !== 'M'), back = [...c[4]].filter(ch => ch.toUpperCase() === 'M');
+      const parts = front.concat(back), n = parts.length || 1, step = Math.PI * 2 / n;
+      const start = face - front.length * step / 2;
       circle(cx, cy, s * .36, LOOK.dark);
-      for (let i = 0; i < body.length; i++) {
-        const ch = body[i], k = ch.toUpperCase();
-        ctx.beginPath(); ctx.arc(cx, cy, s * .38, -Math.PI / 2 + i / n * Math.PI * 2 + .04, -Math.PI / 2 + (i + 1) / n * Math.PI * 2 - .04);
+      parts.forEach((ch, i) => {
+        const k = ch.toUpperCase();
+        ctx.beginPath(); ctx.arc(cx, cy, s * .38, start + i * step + .04, start + (i + 1) * step - .04);
         ctx.strokeStyle = LOOK.body[k] || LOOK.other; ctx.globalAlpha = ch === k ? 1 : .25; ctx.lineWidth = s * .13; ctx.stroke(); ctx.globalAlpha = 1;
+      });
+      if (dir) {
+        const tip = s * .62, base = s * .44, w = .42;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(face) * tip, cy + Math.sin(face) * tip);
+        ctx.lineTo(cx + Math.cos(face + w) * base, cy + Math.sin(face + w) * base);
+        ctx.lineTo(cx + Math.cos(face - w) * base, cy + Math.sin(face - w) * base);
+        ctx.closePath(); ctx.fillStyle = c[3] ? LOOK.mine : LOOK.enemy; ctx.fill();
       }
       if (c[6] && c[5]) circle(cx, cy, s * .24 * Math.sqrt(c[5] / c[6]), LOOK.energy);
       if (!c[3]) circle(cx, cy, s * .5, null, LOOK.enemy, Math.max(1.5, s * .06));
-      const say = SAY[c[11]];
-      if (say && s >= LOOK.emojiFromZoom) { ctx.font = Math.round(Math.max(11, s * .6)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom'; ctx.fillText(say[0], cx, cy - s * .45); }
+    }
+    // пузыри с эмодзи — поверх всех крипов
+    if (s >= LOOK.emojiFromZoom) for (const c of lr.c) {
+      const say = SAY[c[11]]; if (!say) continue;
+      const [cx, cy] = at(c[0], c[1]), bw = s * .95, bh = s * .8, bx = cx - bw / 2, by = cy - s * .62 - bh - s * .18;
+      ctx.beginPath();
+      ctx.roundRect ? ctx.roundRect(bx, by, bw, bh, s * .22) : ctx.rect(bx, by, bw, bh);
+      ctx.moveTo(cx - s * .12, by + bh); ctx.lineTo(cx, by + bh + s * .18); ctx.lineTo(cx + s * .12, by + bh);
+      ctx.fillStyle = LOOK.bubble; ctx.fill(); ctx.strokeStyle = LOOK.bubbleLine; ctx.lineWidth = 1; ctx.stroke();
+      ctx.font = Math.round(Math.max(10, s * .52)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff'; ctx.fillText(say[0], cx, by + bh / 2 + 1);
     }
     { ctx.fillStyle = LOOK.roomName; ctx.font = '600 ' + Math.max(11, Math.min(16, s * 1.2)) + 'px Rubik, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(rn, ox + 6, oy + 5); }
   }
