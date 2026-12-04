@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Проверка Screeps API</title>
+<style>
+  body{margin:0;background:#16181a;color:#e8e6df;font:16px/1.5 system-ui,sans-serif}
+  main{max-width:640px;margin:0 auto;padding:24px 16px}
+  h1{font-size:28px;margin:0 0 8px}
+  p{color:#9aa29c}
+  label{display:block;margin:16px 0 6px;font-weight:600}
+  input{width:100%;box-sizing:border-box;font-size:16px;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid #30363a;background:#101213;color:#e8e6df}
+  button{margin-top:18px;min-height:44px;padding:0 20px;font-size:16px;font-weight:600;border-radius:10px;border:0;background:#ffe56d;color:#1a1a12;cursor:pointer}
+  pre{white-space:pre-wrap;background:#101213;border:1px solid #30363a;border-radius:10px;padding:12px;min-height:80px}
+  .ok{color:#8fd18a}.bad{color:#ff8a7a}
+</style>
+</head>
+<body>
+<main>
+  <h1>Проверка Screeps API</h1>
+  <p>Страница пробует прочитать твои данные из Screeps прямо из браузера. Токен хранится только в этом браузере и никуда, кроме screeps.com, не отправляется.</p>
+
+  <label for="tok">Токен Screeps</label>
+  <input id="tok" type="password" autocomplete="off" placeholder="Вставь токен">
+
+  <label for="shard">Шард</label>
+  <input id="shard" placeholder="например shard3">
+
+  <button id="go">Проверить</button>
+
+  <h2 style="font-size:20px;margin:24px 0 8px">Результат</h2>
+  <pre id="out">Пока не проверяли.</pre>
+</main>
+<script>
+{
+  const API = 'https://screeps.com/api';
+  const $ = id => document.getElementById(id);
+  const out = $('out');
+  try { $('tok').value = localStorage.getItem('scr.token') || ''; $('shard').value = localStorage.getItem('scr.shard') || ''; } catch (e) {}
+
+  function log(text, cls) {
+    const line = document.createElement('div');
+    line.textContent = text;
+    if (cls) line.className = cls;
+    out.appendChild(line);
+  }
+
+  async function call(path, token) {
+    const res = await fetch(API + path, { headers: { 'X-Token': token } });
+    const body = await res.json();
+    if (!res.ok || !body.ok) throw new Error('ответ сервера: ' + res.status + ' ' + JSON.stringify(body));
+    return body;
+  }
+
+  // Память приходит сжатой: "gz:" + base64(gzip)
+  async function unpack(data) {
+    if (typeof data !== 'string' || !data.startsWith('gz:')) return data;
+    const bin = Uint8Array.from(atob(data.slice(3)), c => c.charCodeAt(0));
+    const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
+    return await new Response(stream).text();
+  }
+
+  $('go').addEventListener('click', async () => {
+    const token = $('tok').value.trim();
+    const shard = $('shard').value.trim();
+    out.textContent = '';
+    if (!token) { log('Вставь токен.', 'bad'); return; }
+    try { localStorage.setItem('scr.token', token); localStorage.setItem('scr.shard', shard); } catch (e) {}
+
+    log('1. Кто я...');
+    let me;
+    try {
+      me = await call('/auth/me', token);
+      log('Получилось! Ник: ' + me.username + '. Браузер пускает запросы к Screeps.', 'ok');
+    } catch (e) {
+      if (e instanceof TypeError) log('Не пускает: браузер заблокировал запрос (CORS). Понадобится посредник на сервере.', 'bad');
+      else log('Запрос дошёл, но Screeps ответил ошибкой: ' + e.message + '. Проверь токен.', 'bad');
+      return;
+    }
+
+    if (!shard) { log('2. Шард не указан, память не читаю.'); return; }
+    log('2. Читаю память на ' + shard + '...');
+    try {
+      const mem = await call('/user/memory?shard=' + encodeURIComponent(shard) + '&path=colonyVer', token);
+      log('Память читается. colonyVer = ' + (await unpack(mem.data)), 'ok');
+    } catch (e) {
+      log('Память прочитать не вышло: ' + e.message, 'bad');
+    }
+  });
+}
+</script>
+</body>
+</html>
