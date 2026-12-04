@@ -3,91 +3,127 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Проверка Screeps API</title>
+<title>Колония: сводка</title>
+<link href="https://fonts.googleapis.com/css2?family=Exo+2:wght@700;800&family=Rubik:wght@400;500&display=swap" rel="stylesheet">
 <style>
-  body{margin:0;background:#16181a;color:#e8e6df;font:16px/1.5 system-ui,sans-serif}
-  main{max-width:640px;margin:0 auto;padding:24px 16px}
-  h1{font-size:28px;margin:0 0 8px}
-  p{color:#9aa29c}
-  label{display:block;margin:16px 0 6px;font-weight:600}
-  input{width:100%;box-sizing:border-box;font-size:16px;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid #30363a;background:#101213;color:#e8e6df}
-  button{margin-top:18px;min-height:44px;padding:0 20px;font-size:16px;font-weight:600;border-radius:10px;border:0;background:#ffe56d;color:#1a1a12;cursor:pointer}
-  pre{white-space:pre-wrap;background:#101213;border:1px solid #30363a;border-radius:10px;padding:12px;min-height:80px}
-  .ok{color:#8fd18a}.bad{color:#ff8a7a}
+  :root{--bg:#16181a;--panel:#1f2326;--line:#30363a;--ink:#e8e6df;--mute:#9aa29c;--energy:#ffe56d;--ok:#8fd18a;--bad:#ff8a7a}
+  *{box-sizing:border-box;min-width:0}
+  body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif}
+  main{max-width:900px;margin:0 auto;padding:24px max(4vw,14px) 60px}
+  h1,h2{font-family:"Exo 2",sans-serif;margin:0;line-height:1.1}
+  h1{font-size:clamp(30px,6vw,42px);font-weight:800}
+  .st{color:var(--mute);margin:6px 0 20px;min-height:24px}
+  .st.bad{color:var(--bad)}
+  .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:22px}
+  .tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+  .tile b{display:block;font:800 26px "Exo 2",sans-serif;color:var(--energy)}
+  .tile span{color:var(--mute);font-size:14px}
+  .base{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+  .base h2{font-size:22px}.base .sub{color:var(--mute);font-size:14px;margin:4px 0 12px}
+  .meter{margin:10px 0}.meter .lab{display:flex;justify-content:space-between;font-size:14px;color:var(--mute)}
+  .bar{height:10px;background:#101213;border-radius:6px;overflow:hidden;margin-top:4px}
+  .bar i{display:block;height:100%;background:var(--energy)}
+  .facts{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px}
+  .facts div{white-space:nowrap}.facts em{font-style:normal;color:var(--mute)}
+  details{margin-top:30px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+  summary{cursor:pointer;font-weight:500}
+  label{display:block;margin:14px 0 6px}
+  input{width:100%;font-size:16px;min-height:44px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:#101213;color:var(--ink)}
+  button{margin-top:14px;min-height:44px;padding:0 18px;font:600 16px Rubik,sans-serif;border:0;border-radius:10px;background:var(--energy);color:#1a1a12;cursor:pointer}
+  button:focus-visible,input:focus-visible{outline:2px solid var(--energy);outline-offset:2px}
 </style>
 </head>
 <body>
 <main>
-  <h1>Проверка Screeps API</h1>
-  <p>Страница пробует прочитать твои данные из Screeps прямо из браузера. Токен хранится только в этом браузере и никуда, кроме screeps.com, не отправляется.</p>
+  <h1>Колония: сводка</h1>
+  <p class="st" id="st">Загружаю…</p>
+  <div class="tiles" id="tiles"></div>
+  <div id="bases"></div>
 
-  <label for="tok">Токен Screeps</label>
-  <input id="tok" type="password" autocomplete="off" placeholder="Вставь токен">
-
-  <label for="shard">Шард</label>
-  <input id="shard" placeholder="например shard3">
-
-  <button id="go">Проверить</button>
-
-  <h2 style="font-size:20px;margin:24px 0 8px">Результат</h2>
-  <pre id="out">Пока не проверяли.</pre>
+  <details id="setup">
+    <summary>Подключение</summary>
+    <label for="url">Адрес посредника (Cloudflare Worker)</label>
+    <input id="url" placeholder="https://colony.твой-ник.workers.dev">
+    <label for="shard">Шард</label>
+    <input id="shard" placeholder="shard2">
+    <button id="save">Сохранить и обновить</button>
+  </details>
 </main>
 <script>
 {
-  const API = 'https://screeps.com/api';
   const $ = id => document.getElementById(id);
-  const out = $('out');
-  try { $('tok').value = localStorage.getItem('scr.token') || ''; $('shard').value = localStorage.getItem('scr.shard') || ''; } catch (e) {}
+  const ROLES = { worker: 'Рабочие ⛏', miner: 'Шахтёры', hauler: 'Носильщики', guard: 'Охранники', reserver: 'Резерваторы' };
+  let cfg = { url: '', shard: 'shard2' };
+  try { cfg = Object.assign(cfg, JSON.parse(localStorage.getItem('colony.site') || '{}')); } catch (e) {}
+  $('url').value = cfg.url; $('shard').value = cfg.shard;
+  let last = null, timer = null;
 
-  function log(text, cls) {
-    const line = document.createElement('div');
-    line.textContent = text;
-    if (cls) line.className = cls;
-    out.appendChild(line);
+  const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+  const pct = (a, b) => b ? Math.max(0, Math.min(100, Math.round(a / b * 100))) : 0;
+
+  function status(text, bad) { $('st').textContent = text; $('st').className = 'st' + (bad ? ' bad' : ''); }
+
+  function meter(label, a, b) {
+    const m = el('div', 'meter');
+    const lab = el('div', 'lab'); lab.append(el('span', '', label), el('span', '', a + ' / ' + b));
+    const bar = el('div', 'bar'); const fill = el('i'); fill.style.width = pct(a, b) + '%'; bar.append(fill);
+    m.append(lab, bar); return m;
   }
 
-  async function call(path, token) {
-    const res = await fetch(API + path, { headers: { 'X-Token': token } });
-    const body = await res.json();
-    if (!res.ok || !body.ok) throw new Error('ответ сервера: ' + res.status + ' ' + JSON.stringify(body));
-    return body;
-  }
+  function render(s) {
+    const tiles = $('tiles'); tiles.textContent = '';
+    const tile = (big, small) => { const t = el('div', 'tile'); t.append(el('b', '', big), el('span', '', small)); tiles.append(t); };
+    tile(s.gcl, 'уровень GCL, ' + s.gclPct + '% до следующего');
+    tile(s.creeps, 'крипов всего');
+    tile(s.cpu.used + ' / ' + s.cpu.limit, 'CPU за тик');
+    tile(s.cpu.bucket, 'запас CPU');
 
-  // Память приходит сжатой: "gz:" + base64(gzip)
-  async function unpack(data) {
-    if (typeof data !== 'string' || !data.startsWith('gz:')) return data;
-    const bin = Uint8Array.from(atob(data.slice(3)), c => c.charCodeAt(0));
-    const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'));
-    return await new Response(stream).text();
-  }
-
-  $('go').addEventListener('click', async () => {
-    const token = $('tok').value.trim();
-    const shard = $('shard').value.trim();
-    out.textContent = '';
-    if (!token) { log('Вставь токен.', 'bad'); return; }
-    try { localStorage.setItem('scr.token', token); localStorage.setItem('scr.shard', shard); } catch (e) {}
-
-    log('1. Кто я...');
-    let me;
-    try {
-      me = await call('/auth/me', token);
-      log('Получилось! Ник: ' + me.username + '. Браузер пускает запросы к Screeps.', 'ok');
-    } catch (e) {
-      if (e instanceof TypeError) log('Не пускает: браузер заблокировал запрос (CORS). Понадобится посредник на сервере.', 'bad');
-      else log('Запрос дошёл, но Screeps ответил ошибкой: ' + e.message + '. Проверь токен.', 'bad');
-      return;
+    const bases = $('bases'); bases.textContent = '';
+    for (const b of s.bases) {
+      const box = el('section', 'base');
+      box.append(el('h2', '', 'База ' + b.num + ' · ' + b.room));
+      box.append(el('div', 'sub', 'Спавн: ' + b.spawns.join(', ')));
+      box.append(meter('Контроллер, уровень ' + b.rcl, b.progress, b.progressTotal));
+      box.append(meter('Энергия в спавне и экстеншенах', b.energy, b.energyCap));
+      const facts = el('div', 'facts');
+      const fact = (k, v) => { const d = el('div'); d.append(el('em', '', k + ': '), document.createTextNode(v)); facts.append(d); };
+      fact('Экстеншены', b.ext + ' из ' + b.extMax);
+      fact('Стройплощадки', b.sites);
+      for (const r in b.roles) fact(ROLES[r] || r, b.roles[r]);
+      box.append(facts);
+      bases.append(box);
     }
+    if (!s.bases.length) bases.append(el('p', 'st', 'Баз нет.'));
+  }
 
-    if (!shard) { log('2. Шард не указан, память не читаю.'); return; }
-    log('2. Читаю память на ' + shard + '...');
+  function showAge() {
+    if (!last) return;
+    const sec = Math.round((Date.now() - last.at) / 1000);
+    status('Тик ' + last.t + ', данные ' + (sec < 60 ? sec + ' с' : Math.round(sec / 60) + ' мин') + ' назад. Обновляется раз в минуту.');
+  }
+
+  async function load() {
+    if (!cfg.url) { status('Открой «Подключение» внизу и впиши адрес посредника.'); $('setup').open = true; return; }
     try {
-      const mem = await call('/user/memory?shard=' + encodeURIComponent(shard) + '&path=colonyVer', token);
-      log('Память читается. colonyVer = ' + (await unpack(mem.data)), 'ok');
+      const res = await fetch(cfg.url.replace(/\/+$/, '') + '/stats?shard=' + encodeURIComponent(cfg.shard || 'shard2'));
+      const body = await res.json();
+      if (body.error) { status('Ошибка: ' + body.error, true); return; }
+      if (!body.stats) { status('Сводки в памяти пока нет. Проверь, что в игре стоит код версии 3.', true); return; }
+      last = body.stats; render(last); showAge();
     } catch (e) {
-      log('Память прочитать не вышло: ' + e.message, 'bad');
+      status('Посредник не отвечает. Проверь адрес и ALLOWED_ORIGIN в воркере.', true);
     }
+  }
+
+  $('save').addEventListener('click', () => {
+    cfg = { url: $('url').value.trim(), shard: $('shard').value.trim() || 'shard2' };
+    try { localStorage.setItem('colony.site', JSON.stringify(cfg)); } catch (e) {}
+    load();
   });
+
+  load();
+  timer = setInterval(load, 60000);
+  setInterval(showAge, 5000);
 }
 </script>
 </body>
