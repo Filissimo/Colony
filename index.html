@@ -886,7 +886,17 @@ function renderStats() {
     const fact = (k, v) => { const d = el('div'); d.append(el('em', '', k + ': '), document.createTextNode(v)); facts.append(d); };
     fact('Экстеншены', b.ext + ' из ' + b.extMax); fact('Стройплощадки', b.sites);
     if (b.conts !== undefined) fact('Контейнеры', b.conts);
-    if (b.hNorm) fact('Норма носильщиков', b.hNorm);
+    if (b.hSizes) {
+      // Носильщики по размерам: сколько каких, сумма и сравнение с нормой
+      const sz = Object.keys(b.hSizes).map(Number).sort((x, y) => y - x);
+      const sum = sz.reduce((t, n) => t + n * b.hSizes[n], 0);
+      let v = sz.length ? sz.map(n => b.hSizes[n] + ' × ' + n).join(' + ') + ' = ' + sum + ' компл.' : 'нет';
+      if (b.hSets) {
+        const d = sum - b.hSets;
+        v += ' · норма ' + b.hSets + (d > 0 ? ' (больше на ' + d + ')' : d < 0 ? ' (меньше на ' + (-d) + ')' : ' (ровно)');
+      }
+      fact('Носильщики', v);
+    } else if (b.hNorm) fact('Норма носильщиков', b.hNorm);
     if (F.some(x => x.id === 'researchers')) {
       const d = el('div'); d.style.cssText = 'display:flex;align-items:center;gap:8px';
       const minus = el('button', '', '−'), plus = el('button', '', '+');
@@ -898,7 +908,7 @@ function renderStats() {
       if (inGame !== undefined && inGame !== want) d.append(el('span', 'status', '(в игре ' + inGame + ')'));
       facts.append(d);
     }
-    for (const r in b.roles) fact(ROLES_PL[r] || r, b.roles[r]);
+    for (const r in b.roles) if (!(r === 'hauler' && b.hSizes)) fact(ROLES_PL[r] || r, b.roles[r]);
     box.append(facts);
     for (const so of b.sources || []) {
       const st = so.slice(2), row = el('div', 'meter');

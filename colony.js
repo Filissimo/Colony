@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "30",
+ "major": "31",
  "fields": [
   {
    "g": "Рабочие",
@@ -1923,13 +1923,17 @@ function bodyStr(c) {
 function taskOf(c) { return c.memory.s || ''; }
 
 function makeStats() {
-  const roles = {};
+  const roles = {}, hsz = {};
   let total = 0;
   for (const name in Game.creeps) {
     const m = Game.creeps[name].memory;
     const r = roles[m.home] || (roles[m.home] = {});
     r[m.role] = (r[m.role] || 0) + 1;
     total++;
+    if (m.role === 'hauler') {
+      const hs = hsz[m.home] || (hsz[m.home] = {}), n = Game.creeps[name].body.filter(p => p.type === CARRY).length;
+      hs[n] = (hs[n] || 0) + 1;
+    }
   }
   const byRoom = {};
   for (const name in Game.spawns) {
@@ -1950,6 +1954,7 @@ function makeStats() {
       sites: room.find(FIND_MY_CONSTRUCTION_SITES).length,
       conts: roomContainers(room).all.length,
       hNorm: Memory.rooms[rn] && Memory.rooms[rn].hSets ? Memory.rooms[rn].hSets + ' компл.' : 0,
+      hSets: Memory.rooms[rn] && Memory.rooms[rn].hSets || 0, hSizes: hsz[rn] || {},
       researchers: researchersFor(byRoom[rn].num),
       sources: room.find(FIND_SOURCES).map(s => [s.pos.x, s.pos.y].concat(sourceStat(rn, s))),
       roles: roles[rn] || {}
