@@ -38,6 +38,7 @@
     <button role="tab" data-t="stats">Сводка</button>
     <button role="tab" data-t="set">Настройки</button>
     <button role="tab" data-t="code">Код</button>
+    <button role="tab" data-t="rules">Как устроено</button>
     <button role="tab" data-t="help">Шпаргалка</button>
     <button role="tab" data-t="link">Подключение</button>
     <button role="tab" data-t="claude">Для Claude</button>
@@ -99,12 +100,30 @@
   .row label{font-weight:500}.row small{display:block;color:var(--mute);font-size:14px;line-height:1.4}
   .row input[type=number]{text-align:right}
   .row input[type=checkbox]{width:26px;height:26px;justify-self:end;accent-color:var(--energy)}
+  .subtabs{display:flex;gap:6px;overflow-x:auto;margin:0 0 14px;padding-bottom:4px}
+  .subtabs button{flex:none;min-height:40px;padding:0 14px;color:var(--mute)}
+  .subtabs button[aria-selected=true]{color:var(--energy);border-color:var(--energy)}
 </style>
 <section class="panel" id="p-set"><div class="wrap page">
   <h2>Настройки колонии</h2>
   <p class="lead">Всё сохраняется само. После изменений скопируй код заново во вкладке «Код».</p>
+  <div class="subtabs" id="subtabs" role="tablist"></div>
   <div id="groups"></div>
   <div class="bar"><button id="reset">Вернуть значения по умолчанию</button><span class="status" id="saved"></span></div>
+</div></section>
+
+<!-- ============ КАК УСТРОЕНО ============ -->
+<style>
+  .stage{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin-bottom:14px}
+  .stage h3{font-size:20px;color:var(--energy);margin-bottom:8px}
+  .stage p{margin:8px 0}.stage ul{margin:8px 0;padding-left:20px}.stage li{margin:5px 0}
+  .stage b{color:var(--ink);font-weight:600}
+  .num{color:var(--energy);font-weight:600;white-space:nowrap}
+</style>
+<section class="panel" id="p-rules"><div class="wrap page">
+  <h2>Как устроена колония</h2>
+  <p class="lead">Все правила кода по этапам. Жёлтые числа взяты из твоих настроек и меняются вместе с ними.</p>
+  <div id="rules"></div>
 </div></section>
 
 <!-- ============ КОД ============ -->
@@ -295,9 +314,11 @@ function runBase(room, spawns, b) {
   for (const src of cc.sources) {
     const c = cc.src[src.id];
     if (!c) continue;
+    const need = Math.min(CFG.minersPerSource, minerSpots(room, src, c).length); // столько, сколько есть мест
+    if (!need) continue;
     const lead = mBody.length * CREEP_SPAWN_TIME + travelTicks(mem, spawn, c, mBody);
-    const ttls = (b.miners[c.id] || []).slice().sort((x, y) => y - x).slice(0, CFG.minersPerSource);
-    const due = ttls.length < CFG.minersPerSource ? 0 : ttls[ttls.length - 1] - lead;
+    const ttls = (b.miners[c.id] || []).slice().sort((x, y) => y - x).slice(0, need);
+    const due = ttls.length < need ? 0 : ttls[ttls.length - 1] - lead;
     if (due <= 0) { make(mBody, 'm', { role: 'miner', cid: c.id, sid: src.id }); return; }
     reserve = Math.min(reserve, due);
   }
@@ -549,14 +570,27 @@ function pickSpot(c, cont, src) {
     const o = Game.creeps[name].memory;
     if (o.role === 'miner' && o.cid === c.memory.cid && o.spot && name !== c.name) taken.add(o.spot[0] * 50 + o.spot[1]);
   }
-  const terrain = src.room.getTerrain();
+  for (const p of minerSpots(src.room, src, cont)) if (!taken.has(p[0] * 50 + p[1])) return p;
+  return null;
+}
+
+// Клетки рядом и с источником, и с контейнером, по которым можно ходить (туннель тоже считается)
+function walkable(room, x, y) {
+  if (x < 1 || y < 1 || x > 48 || y > 48) return false;
+  const st = room.lookForAt(LOOK_STRUCTURES, x, y);
+  if (st.some(s => s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_CONTAINER && s.structureType !== STRUCTURE_RAMPART)) return false;
+  return !(room.getTerrain().get(x, y) & TERRAIN_MASK_WALL) || st.some(s => s.structureType === STRUCTURE_ROAD);
+}
+function commonTiles(src, cx, cy) {
+  const out = [];
   for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
     const x = src.pos.x + dx, y = src.pos.y + dy;
-    if ((!dx && !dy) || Math.max(Math.abs(x - cont.pos.x), Math.abs(y - cont.pos.y)) > 1) continue;
-    if (terrain.get(x, y) & TERRAIN_MASK_WALL || taken.has(x * 50 + y)) continue;
-    return [x, y];
+    if ((dx || dy) && Math.max(Math.abs(x - cx), Math.abs(y - cy)) <= 1) out.push([x, y]);
   }
-  return null;
+  return out;
+}
+function minerSpots(room, src, cont) {
+  return commonTiles(src, cont.pos.x, cont.pos.y).filter(p => walkable(room, p[0], p[1]));
 }
 
 // ---------- Носильщик ----------
@@ -649,32 +683,38 @@ function placeContainer(room, spawn, ctrl) {
   if (cc.all.length >= (CONTROLLER_STRUCTURES[STRUCTURE_CONTAINER][ctrl.level] || 0)) return;
   const terrain = room.getTerrain();
   const ok = (x, y) => x >= 1 && y >= 1 && x <= 48 && y <= 48 && !(terrain.get(x, y) & TERRAIN_MASK_WALL);
-  const solid = (x, y) => room.lookForAt(LOOK_STRUCTURES, x, y).some(s =>
-    s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_CONTAINER && s.structureType !== STRUCTURE_RAMPART);
   const freeTile = (x, y) => ok(x, y) && !room.lookForAt(LOOK_STRUCTURES, x, y).some(s => s.structureType !== STRUCTURE_ROAD);
   const opts = pathOpts();
 
-  // У источника: через клетку от него, с местами для шахтёров, ближе к спавну по пути
+  // 1. У источников: через клетку, где больше мест для шахтёров (хватит нужного числа), ближе к спавну по пути
   for (const src of cc.sources) {
     if (cc.src[src.id]) continue;
-    let best = null, bestCost = Infinity;
+    let best = null, bestSpots = 0, bestCost = Infinity;
     for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) !== 2) continue;
       const x = src.pos.x + dx, y = src.pos.y + dy;
       if (!freeTile(x, y)) continue;
-      let spots = 0;
-      for (let ax = -1; ax <= 1; ax++) for (let ay = -1; ay <= 1; ay++) {
-        const sx = src.pos.x + ax, sy = src.pos.y + ay;
-        if ((ax || ay) && Math.max(Math.abs(sx - x), Math.abs(sy - y)) <= 1 && ok(sx, sy) && !solid(sx, sy)) spots++;
-      }
-      if (spots < CFG.minersPerSource) continue;
+      const spots = Math.min(CFG.minersPerSource, commonTiles(src, x, y).filter(p => walkable(room, p[0], p[1])).length);
+      if (!spots || spots < bestSpots) continue;
       const r = PathFinder.search(spawn.pos, { pos: new RoomPosition(x, y, room.name), range: 1 }, opts);
-      if (!r.incomplete && r.cost < bestCost) { best = [x, y]; bestCost = r.cost; }
+      if (r.incomplete) continue;
+      if (spots > bestSpots || r.cost < bestCost) { best = [x, y]; bestSpots = spots; bestCost = r.cost; }
     }
     if (best) { buildContainer(room, best); return; }
   }
 
-  // У контроллера: от 2 до 4 клеток, как можно ближе по пути к контейнеру у источника
+  // 2. Туннели: если у источника мест меньше нужного — дорога на клетке стены рядом с источником и контейнером
+  for (const src of cc.sources) {
+    const c = cc.src[src.id];
+    if (!c || minerSpots(room, src, c).length >= CFG.minersPerSource) continue;
+    for (const [x, y] of commonTiles(src, c.pos.x, c.pos.y)) {
+      if (x < 1 || y < 1 || x > 48 || y > 48 || !(terrain.get(x, y) & TERRAIN_MASK_WALL)) continue;
+      if (room.lookForAt(LOOK_STRUCTURES, x, y).length) continue;
+      if (room.createConstructionSite(x, y, STRUCTURE_ROAD) === OK) return;
+    }
+  }
+
+  // 3. У контроллера: от 2 до 4 клеток, как можно ближе по пути к контейнеру у источника
   if (!cc.ctl && cc.srcList.length) {
     let best = null, bestCost = Infinity;
     const goals = cc.srcList.map(c => ({ pos: c.pos, range: 1 }));
@@ -912,7 +952,7 @@ const LOOK = {
 const POLL_MS = 20000;
 // ============================================================================
 
-const VER = '7'; // первая цифра версии: меняется, когда мы правим сам код
+const VER = '8'; // первая цифра версии: меняется, когда мы правим сам код
 const $ = id => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -984,9 +1024,12 @@ function clean(src) {
 }
 let S = clean(store.get(KEY, {}));
 function save() { $('saved').textContent = store.set(KEY, S) ? 'Сохранено' : 'Браузер не даёт сохранять'; }
+let subTab = store.get('colony.subtab', '');
 function renderForm() {
   const groups = [...new Set(F.map(f => f.g))];
-  $('groups').innerHTML = groups.map(g => '<div class="grp"><h3>' + g + '</h3>' + F.filter(f => f.g === g).map(f =>
+  if (!groups.includes(subTab)) subTab = groups[0];
+  $('subtabs').innerHTML = groups.map(g => '<button role="tab" data-g="' + g + '" aria-selected="' + (g === subTab) + '">' + g + '</button>').join('');
+  $('groups').innerHTML = [subTab].map(g => '<div class="grp"><h3>' + g + '</h3>' + F.filter(f => f.g === g).map(f =>
     '<div class="row"><div><label for="f-' + f.id + '">' + f.l + '</label><small>' + f.h + '</small></div>' +
     (f.b ? '<input type="checkbox" id="f-' + f.id + '"' + (S[f.id] ? ' checked' : '') + '>'
          : '<input type="number" inputmode="numeric" id="f-' + f.id + '" min="' + f.min + '" max="' + f.max + '" value="' + S[f.id] + '">') +
@@ -1012,7 +1055,53 @@ function build() {
   $('verNow').textContent = v;
   $('code').value = $('tpl').textContent.split('/*VER*/').join(v).replace('/*CFG*/', JSON.stringify(S, null, 2));
   $('cfg').value = JSON.stringify({ app: 'screeps-colony', ver: VER, settings: S }, null, 1);
+  renderRules();
 }
+
+// ---------- Как устроено: текст правил с числами из настроек ----------
+function renderRules() {
+  const n = v => '<span class="num">' + v + '</span>';
+  const st = (title, body) => '<div class="stage"><h3>' + title + '</h3>' + body + '</div>';
+  const roadRule = 'Каждый раз, когда крип проходит клетку (а не работает на ней), клетка получает очки: впервые ' + n(S.roadNew) + ', потом по ' + n(S.roadStep) + ' за каждый проход. Каждый тик клетка теряет 1 очко. Набрала ' + n(S.roadThreshold) + ' — там закладывается дорога, если в комнате меньше ' + n(S.maxSites) + ' стройплощадок и на клетке нет флажка ban.';
+  $('rules').innerHTML = [
+    st('Старт: контроллер 1 уровня',
+      '<p>Энергии для спавна только 300 — сам спавн. Есть одни рабочие.</p><ul>' +
+      '<li><b>Рабочих</b> держим до ' + n(S.maxWorkers) + '. Тело: наборы WORK+CARRY+MOVE по 200 энергии, не больше ' + n(S.workerMaxSets) + ' наборов.</li>' +
+      '<li>Пока рабочих ' + n(S.smallUntil) + ' или меньше, их делают из той энергии, что есть сейчас. Дальше спавн ждёт полной вместимости, поэтому с каждым экстеншеном новые рабочие крупнее.</li>' +
+      '<li><b>Что делает рабочий.</b> Энергию берёт из ближайшего контейнера, где её хотя бы 50, а если такого нет — копает у источника, где нет шахтёров (рабочие делятся по источникам поровну). Потом по порядку: наполнить спавн и экстеншены → строить ближайшую стройплощадку → чинить постройки слабее ' + n(S.repairPercent + '%') + ' до полной прочности (кроме стен и рампартов) → улучшать контроллер. Раз в 10 тиков проверяет, не опустели ли спавн и экстеншены.</li>' +
+      '<li><b>Дороги.</b> ' + roadRule + '</li></ul>'),
+    st('Контроллер 2 уровня: экстеншены',
+      '<p>Игра разрешает 5 экстеншенов (на 3 уровне — 10, на 4-м — 20). Каждый добавляет 50 к вместимости.</p><ul>' +
+      (S.autoExtensions ? '<li>Код ставит их сам: шахматкой вокруг спавна, по диагонали к уже стоящим, не вплотную к источникам и контроллеру. Дорогу на месте экстеншена сносит.</li>' : '<li>Автоматическая постановка экстеншенов выключена в настройках.</li>') +
+      '<li><b>Большие постройки по одной:</b> экстеншены и контейнеры закладываются, только когда в комнате нет ни одной стройплощадки. Проверка раз в 10 тиков.</li>' +
+      '<li>Пока экстеншены строятся, рабочие ждут полной вместимости для нового рабочего. Достроили все 5 — вместимость 550, рабочие получаются крупнее.</li></ul>'),
+    st('Вместимость ' + S.containerFromCap + ': контейнеры',
+      '<p>Порядок стройки: экстеншены → контейнеры у всех источников → туннели → контейнер у контроллера.</p><ul>' +
+      '<li><b>У источника</b> контейнер стоит через клетку. Код выбирает клетку, где рядом и с источником, и с контейнером есть ' + n(S.minersPerSource) + ' мест для шахтёров, а если такой нет — где мест больше всего. При равенстве — ближе к спавну по пути (стены обходит, болото в 5 раз тяжелее равнины, дорога легче).</li>' +
+      '<li><b>Туннели.</b> Если у источника мест меньше ' + n(S.minersPerSource) + ', после контейнеров у всех источников код строит дорогу на клетке стены рядом с источником и контейнером. Это дорого: около 15 000 энергии.</li>' +
+      '<li><b>У контроллера</b> контейнер стоит в 2–4 клетках от него, там, откуда путь до ближайшего контейнера у источника короче всего.</li></ul>'),
+    st('Шахтёры',
+      '<ul><li>Появляются, только когда готов их контейнер. Сколько: ' + n(S.minersPerSource) + ' на источник, но не больше, чем есть мест.</li>' +
+      '<li>Тело: 4 WORK, 2 CARRY, 1 MOVE (550 энергии), а если вместимость 600 и больше — 2 MOVE.</li>' +
+      '<li>Стоит между источником и контейнером, копает и складывает в контейнер. Если контейнер слабее ' + n(S.repairPercent + '%') + ' — сначала чинит его.</li>' +
+      '<li><b>Смена заранее:</b> новый шахтёр начинает спавниться так, чтобы прийти, когда старый умрёт: время спавна (3 тика на часть тела) плюс дорога. На это время спавн забронирован: другой крип не начнёт спавниться, если не успеет закончить до смены.</li>' +
+      '<li>Рабочие не копают у источника, где есть шахтёры.</li></ul>'),
+    st('Два контейнера: носильщики',
+      '<ul><li>Появляются, когда в комнате любые 2 контейнера. Тело: CARRY и MOVE поровну, не больше ' + n(S.haulerMaxSets) + ' наборов по 100 энергии.</li>' +
+      '<li><b>Работа:</b> берут энергию из самого полного контейнера, везут сначала в спавн и экстеншены, потом в самый пустой контейнер. Каждый записывает, сколько везёт или заберёт, и остальные это учитывают — в пустой контейнер может поехать двое или трое.</li>' +
+      '<li><b>Норма у каждой базы своя</b>, начинается с ' + n(S.haulerMin) + '.</li>' +
+      '<li>Если хоть один контейнер у источника полнее ' + n(S.haulerUpPct + '%') + ' — норма +1, но не раньше чем через ' + n(S.haulerUpWait) + ' тиков после выхода нового носильщика со спавна. Отсчёт на уменьшение при этом сбрасывается.</li>' +
+      '<li>Если все контейнеры у источников ниже ' + n(S.haulerDownPct + '%') + ' — идёт отсчёт, через ' + n(S.haulerDownTicks) + ' тиков норма −1 (не ниже ' + n(S.haulerMin) + '). Между порогами — зона покоя: отсчёт на паузе.</li>' +
+      '<li>Носильщик вернул энергию в тот же контейнер, откуда взял, — отсчёт на уменьшение продвигается на ' + n(S.samePenalty) + ' тиков.</li>' +
+      '<li><b>Рабочие при носильщиках:</b> их норма ' + n(S.workersWithHaulers) + ', они только строят, чинят и улучшают контроллер. Если во всех контейнерах вместе больше ' + n(S.extraWorkerPct + '%') + ' — делается один рабочий сверх нормы. Если носильщиков меньше двух, рабочие снова наполняют спавн и экстеншены.</li></ul>'),
+    st('Очередь спавна',
+      '<ol style="margin:8px 0;padding-left:20px"><li>Не осталось ни рабочих, ни носильщиков — сразу маленький рабочий из того, что есть.</li><li>Шахтёры (с заранней сменой).</li><li>Носильщики до нормы.</li><li>Рабочие до нормы.</li></ol>'),
+    st('Общее',
+      '<ul><li>Спавны нумеруются сами: первый — база 1. Номер понадобится для флажков вроде res1.</li>' +
+      '<li>Карта и сводка пишутся в память раз в ' + n(S.mapEvery) + ' тиков, расположение построек — сразу при изменении, прочность — раз в 100 тиков.</li></ul>')
+  ].join('');
+}
+$('subtabs').addEventListener('click', e => { const b = e.target.closest('button[data-g]'); if (!b) return; subTab = b.dataset.g; store.set('colony.subtab', subTab); renderForm(); });
 renderForm(); build();
 $('groups').addEventListener('input', ev => {
   const el = ev.target, f = F.find(x => 'f-' + x.id === el.id); if (!f) return;
