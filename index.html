@@ -434,11 +434,20 @@ $('loginBox').addEventListener('submit', async e => {
   e.preventDefault();
   const p = $('lpass').value; if (!p) return;
   if (!link.url) { $('lSt').textContent = 'Сначала впиши адрес посредника: кнопка «Подключение»'; return; }
+  // Счётчик попыток в браузере (настоящий — в воркере, когда он обновлён)
+  const tr = store.get('colony.tries', { n: 0, until: 0 }), now = Date.now();
+  if (now < tr.until) { const w = Math.ceil((tr.until - now) / 1000); $('lSt').textContent = 'Подожди ' + (w > 90 ? Math.ceil(w / 60) + ' мин.' : w + ' с'); return; }
   $('lGo').disabled = true; $('lSt').textContent = 'Проверяю…';
   try {
-    const d = await fetch(link.url + '/map?shard=' + encodeURIComponent(link.shard), { headers: { 'X-Pass': p } }).then(r => r.json());
-    if (d.badPassword || d.locked || d.needPassword) $('lSt').textContent = d.error;
-    else { pass = p; store.set('colony.pass', p); $('lpass').value = ''; $('lSt').textContent = ''; $('login').style.display = 'none'; poll(); }
+    // Проверка через отправку без кода: воркер сначала смотрит пароль, а без кода ничего не грузит
+    const d = await fetch(link.url + '/deploy', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: p }) }).then(r => r.json());
+    if (d.locked) $('lSt').textContent = d.error;
+    else if (d.badPassword || d.needPassword) {
+      tr.n++; let left = 5 - tr.n;
+      if (left <= 0) { tr.n = 0; left = 0; tr.until = now + 3600 * 1000; } else tr.until = now + 60 * 1000;
+      store.set('colony.tries', tr);
+      $('lSt').textContent = left ? 'Неверный пароль. Осталось попыток: ' + left + ', следующая через минуту' : 'Неверный пароль. Попытки кончились — пауза на час';
+    } else { store.set('colony.tries', { n: 0, until: 0 }); pass = p; store.set('colony.pass', p); $('lpass').value = ''; $('lSt').textContent = ''; $('login').style.display = 'none'; poll(); }
   } catch (err) { $('lSt').textContent = 'Посредник не отвечает'; }
   $('lGo').disabled = false;
 });
@@ -543,8 +552,18 @@ $('saveLink').addEventListener('click', () => {
   $('linkSt').textContent = store.set('colony.site', link) ? 'Сохранено' : 'Браузер не даёт сохранять';
   live = null; stat = null; poll();
 });
-const api = path => fetch(link.url.replace(/\/+$/, '') + path + (path.includes('?') ? '&' : '?') + 'shard=' + encodeURIComponent(link.shard), { headers: { 'X-Pass': pass } })
-  .then(r => r.json()).then(d => { if (d.badPassword || d.needPassword) needLogin(d.error); return d; });
+// Пароль идёт в заголовке. Старый воркер такой заголовок не пускает — тогда спрашиваем без него
+let oldWorker = false;
+const apiRaw = (u, hdr) => fetch(u, hdr ? { headers: { 'X-Pass': pass } } : {});
+const api = path => {
+  const u = link.url.replace(/\/+$/, '') + path + (path.includes('?') ? '&' : '?') + 'shard=' + encodeURIComponent(link.shard);
+  return (oldWorker ? apiRaw(u, false) : apiRaw(u, true).catch(e => { if (!(e instanceof TypeError)) throw e; oldWorker = true; return apiRaw(u, false); }))
+  .then(r => r.json()).then(d => {
+    if (d.needPassword && oldWorker) { oldWorker = false; return d; } // воркер новый, просто связь моргнула
+    if (d.badPassword || d.needPassword) needLogin(d.error);
+    return d;
+  });
+};
 
 // ---------- Данные ----------
 let live = null, stat = null, lastErr = '', me = '';
