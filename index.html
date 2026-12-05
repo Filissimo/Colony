@@ -730,7 +730,7 @@ function showTip(e, pinned) {
       add(rows);
     }
     for (const so of lr.src) if (so[0] === x && so[1] === y)
-      add([[['Источник', 'b']], [['Энергия: ', 'em'], [so[2] + ' / ' + so[3]]]].concat(so[4] ? [[['Восстановится через: ', 'em'], [so[4] + ' тиков']]] : []));
+      add([[['Источник', 'b']], [['Энергия: ', 'em'], [so[2] + ' / ' + so[3]]]].concat(so[4] ? [[['Восстановится через: ', 'em'], [so[4] + ' тиков']]] : []).concat(srcStatRows(so.slice(5))));
     if (lr.ctl && lr.ctl[0] === x && lr.ctl[1] === y) {
       const c = lr.ctl, rows = [[['Контроллер, уровень ' + c[2], 'b']]];
       if (c[4]) rows.push([['Прогресс: ', 'em'], [c[3] + ' / ' + c[4] + ' (' + Math.floor(c[3] / c[4] * 100) + '%)']]);
@@ -768,6 +768,19 @@ function showTip(e, pinned) {
   tip.style.left = Math.max(8, left) + 'px'; tip.style.top = Math.max(8, top) + 'px';
 }
 
+// Статистика источника: [добыча в тик, потолок, упущено, простой, циклов]
+const num2 = v => Number(v).toFixed(2).replace('.', ',');
+function srcStatRows(a) {
+  if (!a || a.length < 5 || a[1] == null) return [];
+  if (!a[4]) return [[['Добыча: ', 'em'], ['пока нет полного цикла']]];
+  return [
+    [['Добыча в тик: ', 'em'], [num2(a[0]) + ' из ' + num2(a[1]) + ' (' + Math.round(a[0] / a[1] * 100) + '%)']],
+    [['Упущено за цикл: ', 'em'], [a[2] + ' энергии']],
+    [['Простой за цикл: ', 'em'], [a[3] + ' тиков']],
+    [['Циклов в расчёте: ', 'em'], [String(a[4])]]
+  ];
+}
+
 // ---------- Сводка ----------
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
 function meter(label, a, b) {
@@ -794,7 +807,16 @@ function renderStats() {
     if (b.conts !== undefined) fact('Контейнеры', b.conts);
     if (b.hNorm) fact('Норма носильщиков', b.hNorm);
     for (const r in b.roles) fact(ROLES_PL[r] || r, b.roles[r]);
-    box.append(facts); bases.append(box);
+    box.append(facts);
+    for (const so of b.sources || []) {
+      const st = so.slice(2), row = el('div', 'meter');
+      if (!st[4]) { row.append(el('div', 'lab', 'Источник ' + so[0] + ',' + so[1] + ': пока нет полного цикла')); box.append(row); continue; }
+      const lab = el('div', 'lab');
+      lab.append(el('span', '', 'Источник ' + so[0] + ',' + so[1] + ': упущено ' + st[2] + ', простой ' + st[3] + ' т. (циклов: ' + st[4] + ')'), el('span', '', num2(st[0]) + ' из ' + num2(st[1])));
+      const bar = el('div', 'mbar'), fill = el('i'); fill.style.width = Math.min(100, st[0] / st[1] * 100) + '%'; bar.append(fill);
+      row.append(lab, bar); box.append(row);
+    }
+    bases.append(box);
   }
 }
 

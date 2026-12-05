@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "12",
+ "major": "13",
  "fields": [
   {
    "g": "Рабочие",
@@ -277,6 +277,10 @@
    "h": "<ul><li>Энергия остаётся в могильных камнях (камень держится 5 тиков на часть тела погибшего крипа), в руинах разрушенных построек (500 тиков) и на земле (понемногу испаряется).</li><li><b>Вплотную</b> любой крип забирает любую мелочь, не сходя с места. Шахтёры — только так, со своего места.</li><li><b>Пешком:</b> если энергии не меньше {lootMin} и до неё не больше {lootRange} шагов по настоящему пути, за ней идёт один ближайший свободный рабочий или носильщик. Остальные считают её занятой. Потом он возвращается к своей работе.</li></ul>"
   },
   {
+   "t": "Статистика источников",
+   "h": "<ul><li><b>Цикл</b> — от одного восстановления источника до следующего (обычно 300 тиков после начала копки, плюс время, пока полный источник никто не трогал).</li><li><b>Добыча в тик</b> = выкопано за цикл ÷ длина цикла. <b>Потолок</b> — запас источника ÷ 300: в своей или забронированной комнате 3000 ÷ 300 = 10, в нейтральной 1500 ÷ 300 = 5.</li><li><b>Упущено</b> — сколько энергии оставалось, когда источник восстановился. <b>Простой</b> — сколько тиков источник стоял пустым.</li><li>Всё — среднее за последние 10 циклов (пока их меньше — за те, что есть). Засчитываются только циклы, которые код видел целиком: в комнате без обзора они пропадают.</li><li>Смотри в подсказке источника на карте и в «Сводке» у каждой базы.</li></ul>"
+  },
+  {
    "t": "Очередь спавна",
    "h": "<ol style=\"margin:8px 0;padding-left:20px\"><li>Не осталось ни рабочих, ни носильщиков — сразу маленький рабочий из того, что есть.</li><li>Шахтёры (с заранней сменой).</li><li>Носильщики до нормы.</li><li>Рабочие до нормы.</li></ol>"
   },
@@ -352,6 +356,7 @@ module.exports.loop = function () {
     else if (role === 'hauler') { if (!runLoot(c, loot)) runHauler(c, res); }
   }
 
+  trackSources();
   if (Game.time % 100 === 0) cleanHeat();
   if (CFG.mapEvery > 0) {
     if (!Memory.mapStaticT || Game.time - Memory.mapStaticT >= 100) writeMapStatic();
@@ -1029,6 +1034,43 @@ function placeExtension(room, spawn, ctrl) {
   return false;
 }
 
+// ---------- Статистика источников: насколько полно добываем ----------
+// Цикл — от одного восстановления источника до следующего. Засчитываются только циклы, увиденные целиком.
+
+function trackSources() {
+  for (const rn in Game.rooms) {
+    const sources = Game.rooms[rn].find(FIND_SOURCES);
+    if (!sources.length) continue;
+    const mem = Memory.rooms[rn] || (Memory.rooms[rn] = {});
+    const st = mem.srcStat || (mem.srcStat = {});
+    for (const s of sources) {
+      const d = st[s.id] || (st[s.id] = { h: [] });
+      const seen = d.t === Game.time - 1;
+      if (!seen) d.broken = true; // пропустили тик — цикл не засчитаем
+      if (seen && s.energy > d.e) {
+        // Источник восстановился: закрываем цикл
+        if (d.start !== undefined && !d.broken) {
+          const len = Game.time - d.start, cap = d.cap || s.energyCapacity;
+          const left = d.e;
+          d.h.push([Math.round((cap - left) / len * 100) / 100, Math.round(cap / ENERGY_REGEN_TIME * 100) / 100, left, d.idle || 0]);
+          if (d.h.length > 10) d.h.shift();
+        }
+        d.start = Game.time; d.idle = 0; d.broken = false; d.cap = s.energyCapacity;
+      }
+      if (s.energy === 0) d.idle = (d.idle || 0) + 1;
+      d.e = s.energy; d.t = Game.time;
+    }
+  }
+}
+
+// [добыча в тик, потолок, упущено, простой, циклов] — средние за последние 10 циклов
+function sourceStat(rn, s) {
+  const d = Memory.rooms[rn] && Memory.rooms[rn].srcStat && Memory.rooms[rn].srcStat[s.id];
+  if (!d || !d.h.length) return [null, Math.round(s.energyCapacity / ENERGY_REGEN_TIME * 100) / 100, null, null, 0];
+  const n = d.h.length, avg = i => d.h.reduce((a, x) => a + x[i], 0) / n;
+  return [Math.round(avg(0) * 100) / 100, Math.round(avg(1) * 100) / 100, Math.round(avg(2)), Math.round(avg(3)), n];
+}
+
 // ---------- Дороги там, где крипы ходят чаще ----------
 
 function trackStep(c) {
@@ -1118,6 +1160,7 @@ function makeStats() {
       sites: room.find(FIND_MY_CONSTRUCTION_SITES).length,
       conts: roomContainers(room).all.length,
       hNorm: (Memory.rooms[rn] && Memory.rooms[rn].hNorm) || 0,
+      sources: room.find(FIND_SOURCES).map(s => [s.pos.x, s.pos.y].concat(sourceStat(rn, s))),
       roles: roles[rn] || {}
     });
   }
@@ -1160,7 +1203,7 @@ function writeMap() {
         r.st.push([s.pos.x, s.pos.y, s.store.getUsedCapacity(RESOURCE_ENERGY) || 0, s.store.getCapacity(RESOURCE_ENERGY) || 0]);
       }
     }
-    for (const s of room.find(FIND_SOURCES)) r.src.push([s.pos.x, s.pos.y, s.energy, s.energyCapacity, s.ticksToRegeneration || 0]);
+    for (const s of room.find(FIND_SOURCES)) r.src.push([s.pos.x, s.pos.y, s.energy, s.energyCapacity, s.ticksToRegeneration || 0].concat(sourceStat(rn, s)));
     const ctl = room.controller;
     if (ctl) {
       const who = ctl.owner ? ctl.owner.username : (ctl.reservation ? ctl.reservation.username + ' (резерв)' : '');
