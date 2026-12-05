@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "19",
+ "major": "20",
  "fields": [
   {
    "g": "Рабочие",
@@ -225,6 +225,107 @@
    "d": 50,
    "min": 1,
    "max": 100000
+  },
+  {
+   "g": "Дальние комнаты",
+   "id": "thiefMin",
+   "l": "Воров на комнату, минимум",
+   "h": "Режим «Воровство». Тело — как у рабочего. Копают там и везут в ближайший по пути контейнер базы.",
+   "d": 3,
+   "min": 1,
+   "max": 30
+  },
+  {
+   "g": "Дальние комнаты",
+   "id": "thiefUpRate",
+   "l": "Добавить вора, если надо добывать больше, энергии в тик",
+   "h": "Остаток энергии источника ÷ тиков до восстановления. В нейтральной комнате источник даёт 5 в тик.",
+   "d": 5,
+   "min": 0,
+   "max": 100,
+   "dec": 1
+  },
+  {
+   "g": "Дальние комнаты",
+   "id": "thiefDownRate",
+   "l": "Отсчёт на уменьшение, если у всех источников меньше, энергии в тик",
+   "h": "Между порогами — зона покоя.",
+   "d": 4.5,
+   "min": 0,
+   "max": 100,
+   "dec": 1
+  },
+  {
+   "g": "Дальние комнаты",
+   "id": "thiefUpWait",
+   "l": "Тиков после выхода нового вора до следующего",
+   "h": "",
+   "d": 40,
+   "min": 0,
+   "max": 5000
+  },
+  {
+   "g": "Дальние комнаты",
+   "id": "thiefDownTicks",
+   "l": "Тиков отсчёта до уменьшения числа воров",
+   "h": "",
+   "d": 80,
+   "min": 1,
+   "max": 10000
+  },
+  {
+   "g": "Дальние комнаты",
+   "id": "claimLead",
+   "l": "Клеймер выезжает с запасом, тиков",
+   "h": "Режим «Резерв». Новый клеймер спавнится заранее: спавн + дорога + этот запас, чтобы резерв не прерывался.",
+   "d": 10,
+   "min": 0,
+   "max": 500
+  },
+  {
+   "g": "Дальние комнаты",
+   "id": "lhaulerStartSets",
+   "l": "Дальнобойщики: комплектов на контейнер для начала",
+   "h": "Норма в комплектах CARRY+MOVE, своя у каждой дальней комнаты. Размер — от минимума до максимума из раздела «Носильщики».",
+   "d": 5,
+   "min": 1,
+   "max": 50
+  },
+  {
+   "g": "Дальние комнаты",
+   "id": "lhaulerUpPct",
+   "l": "Дальнобойщики: +1 комплект, если контейнер там полнее, %",
+   "h": "Но не растёт, если все контейнеры базы тоже полнее этого порога.",
+   "d": 90,
+   "min": 1,
+   "max": 100
+  },
+  {
+   "g": "Дальние комнаты",
+   "id": "lhaulerUpWait",
+   "l": "Тиков после выхода нового дальнобойщика до следующего",
+   "h": "",
+   "d": 40,
+   "min": 0,
+   "max": 5000
+  },
+  {
+   "g": "Дальние комнаты",
+   "id": "lhaulerDownPct",
+   "l": "Дальнобойщики: отсчёт на −1 комплект, если все контейнеры там ниже, %",
+   "h": "",
+   "d": 20,
+   "min": 0,
+   "max": 100
+  },
+  {
+   "g": "Дальние комнаты",
+   "id": "lhaulerDownTicks",
+   "l": "Тиков отсчёта до уменьшения у дальнобойщиков",
+   "h": "",
+   "d": 80,
+   "min": 1,
+   "max": 10000
   }
  ],
  "say": {
@@ -272,6 +373,18 @@
    "🈵",
    "Шахтёр ждёт: и контейнер, и он сам полны — пока не заберут"
   ],
+  "travel": [
+   "🧭",
+   "Едет в другую комнату"
+  ],
+  "home": [
+   "🏠",
+   "Везёт добычу на базу"
+  ],
+  "claim": [
+   "🚩",
+   "Клеймер держит резерв контроллера"
+  ],
   "idle": [
    "❓",
    "Задачи нет"
@@ -303,12 +416,16 @@
    "h": "<ul><li>Энергия остаётся в могильных камнях (камень держится 5 тиков на часть тела погибшего крипа), в руинах разрушенных построек (500 тиков) и на земле (понемногу испаряется).</li><li><b>Вплотную</b> любой крип забирает любую мелочь, не сходя с места. Шахтёры — только так, со своего места.</li><li><b>Пешком:</b> если энергии не меньше {lootMin} и до неё не больше {lootRange} шагов по настоящему пути, за ней идёт один ближайший свободный рабочий или носильщик. Остальные считают её занятой. Потом он возвращается к своей работе.</li></ul>"
   },
   {
+   "t": "Дальние комнаты",
+   "h": "<p>Нажми на название комнаты на карте — откроется меню: с какой базы и какой режим.</p><ul><li><b>Воровство.</b> Воры (тело как у рабочего, минимум {thiefMin}) копают там и везут в ближайший по пути контейнер базы (если контейнеров нет — в спавн и экстеншены). Число саморегулируется: остаток энергии источника ÷ тиков до восстановления больше {thiefUpRate} — +1 вор (не раньше {thiefUpWait} тиков после выхода нового); у всех источников меньше {thiefDownRate} — через {thiefDownTicks} тиков −1. Дороги там не строятся.</li><li><b>Резерв и контейнеры.</b> Пока на клеймера (650 энергии) не хватает вместимости базы — работает как воровство. Потом: клеймер (CLAIM+MOVE) стоит у контроллера; смена выезжает заранее: спавн + дорога + {claimLead} тиков. Шахтёры: к источнику без контейнера — один, он ставит и строит контейнер (место — ближе к контейнеру базы); с контейнером — сколько мест, до {minersPerSource}. Оставшиеся воры помогают строить контейнеры и возят добычу домой, пока не доживут.</li><li><b>Дальнобойщики</b> берут только из контейнеров той комнаты и везут в ближайший контейнер базы. Норма в комплектах: {lhaulerStartSets} на контейнер; +1, если контейнер там полнее {lhaulerUpPct}% (и не все контейнеры базы полны), не раньше {lhaulerUpWait} тиков после нового; −1, если все там ниже {lhaulerDownPct}% {lhaulerDownTicks} тиков.</li><li><b>Дороги</b> там строятся по обычным правилам тепла, но только когда стоят контейнеры. Если есть стройка или дороги слабее {repairPercent}% — туда уезжает один рабочий базы (если их хотя бы двое), берёт энергию из тамошних контейнеров и возвращается, когда работы нет.</li><li>Спавн для дальних комнат — только когда база укомплектована (шахтёры, носильщики, рабочие).</li></ul>"
+  },
+  {
    "t": "Статистика источников",
    "h": "<ul><li><b>Цикл</b> — от одного восстановления источника до следующего (обычно 300 тиков после начала копки, плюс время, пока полный источник никто не трогал).</li><li><b>Добыча в тик</b> = выкопано за цикл ÷ длина цикла. <b>Потолок</b> — запас источника ÷ 300: в своей или забронированной комнате 3000 ÷ 300 = 10, в нейтральной 1500 ÷ 300 = 5.</li><li><b>Упущено</b> — сколько энергии оставалось, когда источник восстановился. <b>Простой</b> — сколько тиков источник стоял пустым.</li><li>Всё — среднее за последние 10 циклов (пока их меньше — за те, что есть). Засчитываются только циклы, которые код видел целиком: в комнате без обзора они пропадают.</li><li>Смотри в подсказке источника на карте и в «Сводке» у каждой базы.</li></ul>"
   },
   {
    "t": "Очередь спавна",
-   "h": "<ol style=\"margin:8px 0;padding-left:20px\"><li>Не осталось ни рабочих, ни носильщиков — сразу маленький рабочий из того, что есть.</li><li>Шахтёры (с заранней сменой).</li><li>Носильщики до нормы.</li><li>Рабочие до нормы.</li></ol>"
+   "h": "<ol style=\"margin:8px 0;padding-left:20px\"><li>Не осталось ни рабочих, ни носильщиков — сразу маленький рабочий из того, что есть.</li><li>Шахтёры (с заранней сменой).</li><li>Носильщики до нормы.</li><li>Рабочие до нормы.</li><li>Дальние комнаты: клеймер, шахтёры, дальнобойщики или воры.</li></ol>"
   },
   {
    "t": "Общее",
@@ -322,7 +439,7 @@
 const CFG = /*CFG*/;
 const CODE_VER = '/*VER*/';
 
-const SAY = { harvest: '⛏', fill: '🪂', build: '⚒', repair: '🔧', upgrade: '🔬', idle: '❓', take: '🚚', haul: '🚛', stash: '💼', loot: '🧺', wait: '⏳', full: '🈵' };
+const SAY = { harvest: '⛏', fill: '🪂', build: '⚒', repair: '🔧', upgrade: '🔬', idle: '❓', take: '🚚', haul: '🚛', stash: '💼', loot: '🧺', wait: '⏳', full: '🈵', travel: '🧭', home: '🏠', claim: '🚩' };
 const MEM_VER = 1;
 
 module.exports.loop = function () {
@@ -342,6 +459,8 @@ module.exports.loop = function () {
   const srcLoad = {};
   const res = { take: {}, give: {} };
   const crowd = {}; // сколько рабочих работает на одну цель
+  const ri = {};    // дальние комнаты: кто туда работает
+  const remoteInfo = rn => ri[rn] || (ri[rn] = { thieves: 0, thievesOut: 0, claimers: [], miners: {}, lsets: 0, lhaulers: 0, lhaulersOut: 0 });
   const baseInfo = home => info[home] || (info[home] = { workers: 0, haulers: 0, haulersOut: 0, haulerSets: 0, miners: {} });
   for (const name in Game.creeps) {
     const c = Game.creeps[name];
@@ -360,7 +479,18 @@ module.exports.loop = function () {
       if (m.take) res.take[m.take.id] = (res.take[m.take.id] || 0) + m.take.a;
       if (m.give) res.give[m.give.id] = (res.give[m.give.id] || 0) + m.give.a;
     } else if (m.role === 'miner') {
-      (b.miners[m.cid] = b.miners[m.cid] || []).push(c.spawning ? CREEP_LIFE_TIME : c.ticksToLive);
+      const ttl = c.spawning ? CREEP_LIFE_TIME : c.ticksToLive;
+      if (m.troom) { const x = remoteInfo(m.troom); (x.miners[m.sid] = x.miners[m.sid] || []).push(ttl); }
+      else (b.miners[m.cid] = b.miners[m.cid] || []).push(ttl);
+    } else if (m.role === 'thief') {
+      const x = remoteInfo(m.troom); x.thieves++; if (!c.spawning) x.thievesOut++;
+      if (m.src && !m.full) srcLoad[m.src] = (srcLoad[m.src] || 0) + 1;
+    } else if (m.role === 'claimer') {
+      remoteInfo(m.troom).claimers.push(c.spawning ? CREEP_CLAIM_LIFE_TIME : c.ticksToLive);
+    } else if (m.role === 'lhauler') {
+      const x = remoteInfo(m.troom); x.lhaulers++; if (!c.spawning) x.lhaulersOut++;
+      x.lsets += c.body.filter(p => p.type === CARRY).length;
+      if (m.take) res.take[m.take.id] = (res.take[m.take.id] || 0) + m.take.a;
     }
   }
 
@@ -369,7 +499,9 @@ module.exports.loop = function () {
     const s = Game.spawns[name];
     (bases[s.room.name] = bases[s.room.name] || []).push(s);
   }
-  for (const roomName in bases) runBase(Game.rooms[roomName], bases[roomName], baseInfo(roomName));
+  updateRemotes(ri);
+  if (Game.time % 10 === 0) assignRemoteWorkers();
+  for (const roomName in bases) runBase(Game.rooms[roomName], bases[roomName], baseInfo(roomName), ri);
 
   // Брошенная энергия: могильные камни, руины, земля
   const loot = findLoot();
@@ -380,9 +512,12 @@ module.exports.loop = function () {
     if (c.spawning) continue;
     trackStep(c);
     const role = c.memory.role;
-    if (role === 'worker') { if (!runLoot(c, loot)) runWorker(c, srcLoad, baseInfo(c.memory.home), res, crowd); }
-    else if (role === 'miner') runMiner(c, loot);
+    if (role === 'worker') { if (!(c.memory.remote && runRemoteWorker(c)) && !runLoot(c, loot)) runWorker(c, srcLoad, baseInfo(c.memory.home), res, crowd); }
+    else if (role === 'miner') { if (c.memory.troom) runRemoteMiner(c, loot, srcLoad); else runMiner(c, loot); }
     else if (role === 'hauler') { if (!runLoot(c, loot)) runHauler(c, res); }
+    else if (role === 'thief') { if (!runLoot(c, loot)) runThief(c, loot, srcLoad); }
+    else if (role === 'claimer') runClaimer(c);
+    else if (role === 'lhauler') { if (!runLoot(c, loot)) runLHauler(c, res); }
   }
 
   trackSources();
@@ -423,7 +558,7 @@ function numberSpawns() {
   }
 }
 
-function runBase(room, spawns, b) {
+function runBase(room, spawns, b, ri) {
   if (Game.time % 10 === 0) placeBuildings(room, spawns[0]);
   const cc = roomContainers(room);
   const mem = Memory.rooms[room.name] || (Memory.rooms[room.name] = {});
@@ -437,6 +572,7 @@ function runBase(room, spawns, b) {
     if (bodyCost(body) > room.energyAvailable) return;
     spawn.spawnCreep(body, prefix + num + '_' + Game.time.toString(36), { memory: Object.assign({ home: room.name }, memory) });
   };
+  // ровно по одному решению спавна за тик
 
   // 1. Не осталось ни рабочих, ни носильщиков — спасаем колонию маленьким рабочим
   if (b.workers === 0 && b.haulers === 0) {
@@ -486,7 +622,11 @@ function runBase(room, spawns, b) {
     const small = b.workers <= CFG.smallUntil;
     const body = workerBody(small ? room.energyAvailable : room.energyCapacityAvailable);
     if (body && fits(body)) make(body, 'w', { role: 'worker' });
+    return;
   }
+
+  // 5. Дальние комнаты — когда база укомплектована
+  spawnRemote(room, spawn, make, fits, ri);
 }
 
 // Норма носильщиков своя у каждой комнаты
@@ -1181,8 +1321,324 @@ function tryRoad(room, x, y, heat, i) {
   if (room.lookForAt(LOOK_CONSTRUCTION_SITES, x, y).length) return;
   if (room.lookForAt(LOOK_FLAGS, x, y).some(f => f.name.startsWith('ban'))) { delete heat[i]; return; }
   if (room.find(FIND_MY_CONSTRUCTION_SITES).length >= CFG.maxSites) return; // лимит на комнату
+  if (!roadsAllowed(room)) return; // в чужой комнате — только во втором режиме и при контейнерах
   if (room.createConstructionSite(x, y, STRUCTURE_ROAD) === OK) delete heat[i];
 }
+
+// ================= Дальние комнаты =================
+// План на каждую комнату задаётся на сайте: CFG.remotes = { W1N1: { base: 1, mode: 1 | 2 } }
+// Режим 1 — воровство: воры копают и везут на базу.
+// Режим 2 — резерв + контейнеры: клеймер, шахтёры, дальнобойщики. Пока на клеймера не хватает вместимости, работает как режим 1.
+
+const CLAIM_BODY = [CLAIM, MOVE];
+const MULTI = { plainCost: 2, swampCost: 10, maxRooms: 16, maxOps: 6000 };
+
+function remoteMem(rn) {
+  if (!Memory.remotes) Memory.remotes = {};
+  return Memory.remotes[rn] || (Memory.remotes[rn] = {});
+}
+function remotePlans() { return CFG.remotes || {}; }
+function baseRoomOf(num) {
+  for (const n in Game.spawns) if (Game.spawns[n].memory.num === num) return Game.spawns[n].room;
+  return null;
+}
+function travelTo(c, rn, range) {
+  const rm = remoteMem(rn);
+  const s = rm.sources && rm.sources[0];
+  c.moveTo(s ? new RoomPosition(s.x, s.y, rn) : new RoomPosition(25, 25, rn), { reusePath: 50, range: s ? (range || 1) : 20 });
+  say(c, 'travel');
+}
+
+// Каждый тик: что видно в дальних комнатах, нормы воров и дальнобойщиков
+function updateRemotes(ri) {
+  for (const rn in remotePlans()) {
+    const plan = remotePlans()[rn], rm = remoteMem(rn), base = baseRoomOf(plan.base);
+    if (!base || !plan.mode) continue;
+    rm.mode = plan.mode === 2 && base.energyCapacityAvailable >= bodyCost(CLAIM_BODY) ? 2 : 1;
+    const room = Game.rooms[rn];
+    if (!room) continue;
+    const sources = room.find(FIND_SOURCES);
+    rm.sources = sources.map(s => ({ id: s.id, x: s.pos.x, y: s.pos.y }));
+    if (room.controller) rm.ctl = { x: room.controller.pos.x, y: room.controller.pos.y };
+    const info = ri[rn] || {};
+    if (rm.mode === 1) {
+      // Воры: сколько надо добывать в тик, чтобы успеть до восстановления
+      if (rm.tn === undefined || rm.tn < CFG.thiefMin) rm.tn = CFG.thiefMin;
+      const rates = sources.map(s => s.energy === 0 ? 0 : (s.ticksToRegeneration ? s.energy / s.ticksToRegeneration : Infinity));
+      if (rates.some(r => r > CFG.thiefUpRate)) {
+        rm.tDown = 0;
+        if ((info.thieves || 0) === (info.thievesOut || 0) && (info.thieves || 0) >= rm.tn &&
+            Game.time - (rm.tLast || 0) >= CFG.thiefUpWait) rm.tn++;
+      } else {
+        if (rates.length && rates.every(r => r < CFG.thiefDownRate)) rm.tDown = (rm.tDown || 0) + 1;
+        if ((rm.tDown || 0) >= CFG.thiefDownTicks) { if (rm.tn > CFG.thiefMin) rm.tn--; rm.tDown = 0; }
+      }
+    } else {
+      // Дальнобойщики: норма в комплектах, начинается с N на контейнер
+      const cc = roomContainers(room);
+      if (!cc.srcList.length) continue;
+      const start = CFG.lhaulerStartSets * cc.srcList.length;
+      if (rm.hs === undefined || rm.hs < start) rm.hs = start;
+      const fills = cc.srcList.map(c => fillOf(c) * 100);
+      const bcs = roomContainers(base).all;
+      const baseFull = bcs.length && bcs.every(c => fillOf(c) * 100 > CFG.lhaulerUpPct);
+      if (fills.some(f => f > CFG.lhaulerUpPct) && !baseFull) {
+        rm.hDown = 0;
+        if ((info.lhaulers || 0) === (info.lhaulersOut || 0) && Game.time - (rm.hLast || 0) >= CFG.lhaulerUpWait) rm.hs++;
+      } else {
+        if (fills.every(f => f < CFG.lhaulerDownPct)) rm.hDown = (rm.hDown || 0) + 1;
+        if ((rm.hDown || 0) >= CFG.lhaulerDownTicks) { if (rm.hs > start) rm.hs--; rm.hDown = 0; }
+      }
+    }
+  }
+}
+
+// Спавн для дальних комнат — только когда база сама в порядке
+function spawnRemote(room, spawn, make, fits, ri) {
+  const num = spawn.memory.num;
+  for (const rn in remotePlans()) {
+    const plan = remotePlans()[rn];
+    if (!plan || plan.base !== num || !plan.mode) continue;
+    const rm = remoteMem(rn), info = ri[rn] || { thieves: 0, claimers: [], miners: {}, lsets: 0 };
+    if ((rm.mode || 1) === 2) {
+      // Клеймер — заранее: спавн + дорога + запас
+      const lead = CLAIM_BODY.length * CREEP_SPAWN_TIME + (rm.claimTravel || 100) + CFG.claimLead;
+      if (!info.claimers.some(t => t > lead) && fits(CLAIM_BODY)) { make(CLAIM_BODY, 'c', { role: 'claimer', troom: rn }); return true; }
+      // Шахтёры: на источник с контейнером — сколько мест (до нормы), без контейнера — один, чтобы его поставить
+      const vis = Game.rooms[rn], cc = vis ? roomContainers(vis) : null;
+      const mBody = minerBody(room.energyCapacityAvailable);
+      for (const s of rm.sources || []) {
+        const src = vis && Game.getObjectById(s.id), cont = cc && src ? cc.src[src.id] : null;
+        const need = cont ? Math.min(CFG.minersPerSource, minerSpots(vis, src, cont).length) : 1;
+        const tr = remoteTravel(rm, spawn, s, rn, mBody);
+        const lead = mBody.length * CREEP_SPAWN_TIME + tr;
+        const ttls = (info.miners[s.id] || []).slice().sort((x, y) => y - x).slice(0, need);
+        if (ttls.length < need || ttls[ttls.length - 1] <= lead) { if (fits(mBody)) make(mBody, 'm', { role: 'miner', troom: rn, sid: s.id }); return true; }
+      }
+      // Дальнобойщики
+      if (rm.hs) {
+        const missing = rm.hs - info.lsets;
+        if (missing >= CFG.haulerMinSets) {
+          const k = Math.ceil(missing / CFG.haulerMaxSets);
+          const sets = Math.min(CFG.haulerMaxSets, Math.max(CFG.haulerMinSets, Math.ceil(missing / k)), Math.floor(room.energyCapacityAvailable / 100));
+          const body = haulerBody(sets);
+          if (fits(body)) make(body, 'l', { role: 'lhauler', troom: rn });
+          return true;
+        }
+      }
+    } else {
+      // Воры
+      if ((info.thieves || 0) < (rm.tn || CFG.thiefMin)) {
+        const body = workerBody(room.energyCapacityAvailable);
+        if (body && fits(body)) make(body, 't', { role: 'thief', troom: rn });
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function remoteTravel(rm, spawn, s, rn, body) {
+  const t = rm.travel || (rm.travel = {});
+  if (!t[s.id]) {
+    const r = PathFinder.search(spawn.pos, { pos: new RoomPosition(s.x, s.y, rn), range: 1 }, MULTI);
+    t[s.id] = [r.cost, r.path.length];
+  }
+  const [cost, steps] = t[s.id];
+  const work = body.filter(p => p !== MOVE && p !== CARRY).length, move = body.filter(p => p === MOVE).length;
+  return Math.max(steps, Math.ceil(cost * work / (2 * move)));
+}
+
+// Контейнер в дальней комнате: те же правила, но «ближе» — к ближайшему контейнеру базы
+function placeRemoteContainer(room, src, home) {
+  if (room.find(FIND_MY_CONSTRUCTION_SITES).length) return;
+  const hb = Game.rooms[home];
+  if (!hb) return;
+  const goals = (roomContainers(hb).all.length ? roomContainers(hb).all : hb.find(FIND_MY_SPAWNS)).map(o => ({ pos: o.pos, range: 1 }));
+  const terrain = room.getTerrain();
+  let best = null, bestSpots = 0, bestCost = Infinity;
+  for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
+    if (Math.max(Math.abs(dx), Math.abs(dy)) !== 2) continue;
+    const x = src.pos.x + dx, y = src.pos.y + dy;
+    if (x < 1 || y < 1 || x > 48 || y > 48 || (terrain.get(x, y) & TERRAIN_MASK_WALL)) continue;
+    if (room.lookForAt(LOOK_STRUCTURES, x, y).some(s => s.structureType !== STRUCTURE_ROAD)) continue;
+    const spots = Math.min(CFG.minersPerSource, commonTiles(src, x, y).filter(p => walkable(room, p[0], p[1])).length);
+    if (!spots || spots < bestSpots) continue;
+    const r = PathFinder.search(new RoomPosition(x, y, room.name), goals, MULTI);
+    if (r.incomplete) continue;
+    if (spots > bestSpots || r.cost < bestCost) { best = [x, y]; bestSpots = spots; bestCost = r.cost; }
+  }
+  if (best) room.createConstructionSite(best[0], best[1], STRUCTURE_CONTAINER);
+}
+
+function remoteSiteNear(src) {
+  return src.pos.findInRange(FIND_MY_CONSTRUCTION_SITES, 2, { filter: s => s.structureType === STRUCTURE_CONTAINER })[0];
+}
+
+// Шахтёр дальней комнаты: пока нет контейнера — ставит и строит его, потом работает как обычный шахтёр
+function runRemoteMiner(c, loot, srcLoad) {
+  const m = c.memory;
+  if (c.room.name !== m.troom) { travelTo(c, m.troom); return; }
+  let src = m.sid && Game.getObjectById(m.sid);
+  if (!src) { src = c.pos.findClosestByRange(FIND_SOURCES); if (!src) return; m.sid = src.id; }
+  const cont = roomContainers(c.room).src[src.id];
+  if (cont) { m.cid = cont.id; runMiner(c, loot); return; }
+  let site = remoteSiteNear(src);
+  if (!site) placeRemoteContainer(c.room, src, m.home);
+  if (!c.pos.isNearTo(src)) { c.moveTo(src, { reusePath: 20 }); say(c, 'harvest'); return; }
+  const gain = c.getActiveBodyparts(WORK) * HARVEST_POWER;
+  if (site && c.store[RESOURCE_ENERGY] > 0 && c.store.getFreeCapacity() < gain) { if (c.build(site) === OK) m.wk = true; say(c, 'build'); return; }
+  if (src.energy > 0 && c.store.getFreeCapacity() >= Math.min(gain, src.energy)) { if (c.harvest(src) === OK) m.wk = true; say(c, 'harvest'); }
+  else if (site && c.store[RESOURCE_ENERGY] > 0) { if (c.build(site) === OK) m.wk = true; say(c, 'build'); }
+  else say(c, 'wait');
+}
+
+// Отвезти энергию на базу: в ближайший по пути контейнер базы (если их нет — в спавн и экстеншены)
+function deliverHome(c) {
+  const m = c.memory, home = Game.rooms[m.home];
+  if (!home) return;
+  let t = m.drop && Game.getObjectById(m.drop);
+  if (t && t.store.getFreeCapacity(RESOURCE_ENERGY) === 0) t = null;
+  if (!t) {
+    const conts = roomContainers(home).all.filter(x => x.store.getFreeCapacity(RESOURCE_ENERGY) > 0);
+    const list = conts.length ? conts : home.find(FIND_MY_STRUCTURES, { filter: s =>
+      (s.structureType === STRUCTURE_SPAWN || s.structureType === STRUCTURE_EXTENSION) && s.store.getFreeCapacity(RESOURCE_ENERGY) > 0 });
+    if (!list.length) { say(c, 'wait'); return; }
+    const r = PathFinder.search(c.pos, list.map(o => ({ pos: o.pos, range: 1 })), MULTI);
+    const end = r.path.length ? r.path[r.path.length - 1] : c.pos;
+    t = list.find(o => end.getRangeTo(o) <= 1) || list[0];
+    m.drop = t.id;
+  }
+  const r = c.transfer(t, RESOURCE_ENERGY);
+  if (r === OK) { m.wk = true; m.drop = null; }
+  else if (r === ERR_NOT_IN_RANGE) c.moveTo(t, { reusePath: 50 });
+  say(c, 'home');
+}
+
+// Вор: копает в дальней комнате и везёт на базу. Во втором режиме ещё ставит и строит там контейнеры.
+function runThief(c, loot, srcLoad) {
+  const m = c.memory, rm = remoteMem(m.troom);
+  if (!m.out) { m.out = Game.time; rm.tLast = Game.time; }
+  const energy = c.store[RESOURCE_ENERGY];
+  if (m.full && energy === 0) m.full = false;
+  else if (!m.full && c.store.getFreeCapacity() === 0) m.full = true;
+  if (m.full) {
+    // Во втором режиме сначала — стройка контейнеров
+    if (rm.mode === 2 && c.room.name === m.troom) {
+      const site = c.room.find(FIND_MY_CONSTRUCTION_SITES, { filter: s => s.structureType === STRUCTURE_CONTAINER })[0];
+      if (site) { const r = c.build(site); if (r === ERR_NOT_IN_RANGE) c.moveTo(site, { reusePath: 20, range: 3 }); else if (r === OK) m.wk = true; say(c, 'build'); return; }
+    }
+    deliverHome(c);
+    return;
+  }
+  if (c.room.name !== m.troom) { travelTo(c, m.troom); return; }
+  let src = m.src && Game.getObjectById(m.src);
+  if (!src || (src.energy === 0 && c.pos.getRangeTo(src) > 1)) {
+    let best = null, bestLoad = Infinity;
+    for (const s of c.room.find(FIND_SOURCES)) {
+      const load = (srcLoad[s.id] || 0) - (m.src === s.id ? 1 : 0);
+      if (s.energy > 0 && load < bestLoad) { best = s; bestLoad = load; }
+    }
+    if (best) { if (m.src && srcLoad[m.src]) srcLoad[m.src]--; m.src = best.id; srcLoad[best.id] = (srcLoad[best.id] || 0) + 1; src = best; }
+  }
+  if (!src) { if (energy > 0) m.full = true; say(c, 'wait'); return; }
+  if (rm.mode === 2 && !roomContainers(c.room).src[src.id] && !remoteSiteNear(src)) placeRemoteContainer(c.room, src, m.home);
+  const r = c.harvest(src);
+  if (r === OK) m.wk = true; else if (r === ERR_NOT_IN_RANGE) c.moveTo(src, { reusePath: 20 });
+  say(c, 'harvest');
+}
+
+// Клеймер: стоит вплотную к контроллеру и держит резерв
+function runClaimer(c) {
+  const m = c.memory, rm = remoteMem(m.troom);
+  if (c.room.name !== m.troom || !c.room.controller) {
+    c.moveTo(rm.ctl ? new RoomPosition(rm.ctl.x, rm.ctl.y, m.troom) : new RoomPosition(25, 25, m.troom), { reusePath: 50, range: 1 });
+    say(c, 'travel'); return;
+  }
+  const ctl = c.room.controller;
+  if (!c.pos.isNearTo(ctl)) { c.moveTo(ctl, { reusePath: 20 }); say(c, 'travel'); return; }
+  if (!m.arrived) { m.arrived = true; rm.claimTravel = CREEP_CLAIM_LIFE_TIME - c.ticksToLive; } // сколько ехал — для следующей смены
+  if (c.reserveController(ctl) === OK) m.wk = true;
+  say(c, 'claim');
+}
+
+// Дальнобойщик: только из контейнеров дальней комнаты — на базу
+function runLHauler(c, res) {
+  const m = c.memory, rm = remoteMem(m.troom);
+  if (!m.out) { m.out = Game.time; rm.hLast = Game.time; }
+  const energy = c.store[RESOURCE_ENERGY];
+  if (m.full && energy === 0) m.full = false;
+  else if (!m.full && c.store.getFreeCapacity() === 0) { m.full = true; m.take = null; }
+  if (m.full) { deliverHome(c); return; }
+  if (c.room.name !== m.troom) { travelTo(c, m.troom, 3); return; }
+  let t = m.take ? Game.getObjectById(m.take.id) : null;
+  if (t && t.store[RESOURCE_ENERGY] === 0) { t = null; m.take = null; }
+  if (!t) {
+    let best = null, bestLeft = 0;
+    for (const x of roomContainers(c.room).srcList) {
+      const left = x.store[RESOURCE_ENERGY] - (res.take[x.id] || 0);
+      if (left > bestLeft) { best = x; bestLeft = left; }
+    }
+    if (best) { const a = Math.min(c.store.getFreeCapacity(), bestLeft); m.take = { id: best.id, a: a }; res.take[best.id] = (res.take[best.id] || 0) + a; t = best; }
+  }
+  if (!t) { if (energy > 0) m.full = true; say(c, 'wait'); return; }
+  const r = c.withdraw(t, RESOURCE_ENERGY);
+  if (r === OK) { m.wk = true; m.take = null; } else if (r === ERR_NOT_IN_RANGE) c.moveTo(t, { reusePath: 20 });
+  say(c, 'take');
+}
+
+// Нужна ли в дальней комнате работа для рабочего: стройка или ремонт дорог
+function remoteWork(room) {
+  return room.find(FIND_MY_CONSTRUCTION_SITES)[0] ||
+    room.find(FIND_STRUCTURES, { filter: s => s.structureType === STRUCTURE_ROAD && s.hits < s.hitsMax * CFG.repairPercent / 100 })[0] || null;
+}
+
+// Раз в 10 тиков: если в комнате второго режима есть работа и там никого — отправляем одного рабочего базы
+function assignRemoteWorkers() {
+  for (const rn in remotePlans()) {
+    const rm = remoteMem(rn), room = Game.rooms[rn], plan = remotePlans()[rn];
+    if (rm.mode !== 2 || !room || !roomContainers(room).srcList.length || !remoteWork(room)) continue;
+    const home = baseRoomOf(plan.base);
+    if (!home) continue;
+    const ws = Object.values(Game.creeps).filter(c => c.memory.role === 'worker' && c.memory.home === home.name && !c.spawning);
+    if (ws.some(c => c.memory.remote === rn) || ws.length < 2) continue; // одного оставляем дома
+    const w = ws.find(c => !c.memory.remote);
+    if (w) { w.memory.remote = rn; w.memory.task = null; w.memory.take = null; w.memory.src = null; }
+  }
+}
+
+// Рабочий на выезде: энергия из тамошних контейнеров, строит, потом чинит дороги; работы нет — домой
+function runRemoteWorker(c) {
+  const m = c.memory;
+  const room = Game.rooms[m.remote];
+  if (room && !remoteWork(room)) { m.remote = null; return false; }
+  if (c.room.name !== m.remote) { travelTo(c, m.remote, 3); return true; }
+  const energy = c.store[RESOURCE_ENERGY];
+  if (m.full && energy === 0) m.full = false;
+  else if (!m.full && c.store.getFreeCapacity() === 0) m.full = true;
+  if (!m.full) {
+    const conts = roomContainers(c.room).all.filter(x => x.store[RESOURCE_ENERGY] >= 50);
+    const t = c.pos.findClosestByRange(conts);
+    if (!t) { if (energy > 0) m.full = true; else { say(c, 'wait'); return true; } }
+    else { const r = c.withdraw(t, RESOURCE_ENERGY); if (r === ERR_NOT_IN_RANGE) c.moveTo(t, { reusePath: 20 }); else if (r === OK) m.wk = true; say(c, 'take'); return true; }
+  }
+  const site = c.pos.findClosestByRange(FIND_MY_CONSTRUCTION_SITES);
+  const t = site || c.pos.findClosestByRange(FIND_STRUCTURES, { filter: s => s.structureType === STRUCTURE_ROAD && s.hits < s.hitsMax });
+  if (!t) { m.remote = null; return false; }
+  const r = site ? c.build(t) : c.repair(t);
+  if (r === ERR_NOT_IN_RANGE) c.moveTo(t, { reusePath: 20, range: 3 }); else if (r === OK) m.wk = true;
+  say(c, site ? 'build' : 'repair');
+  return true;
+}
+
+// Дороги в чужой комнате: только во втором режиме и когда там уже стоят контейнеры
+function roadsAllowed(room) {
+  if (room.controller && room.controller.my) return true;
+  const plan = remotePlans()[room.name];
+  if (!plan) return false;
+  return remoteMem(room.name).mode === 2 && roomContainers(room).srcList.length > 0;
+}
+
 
 function cleanHeat() {
   for (const rn in Memory.rooms) {

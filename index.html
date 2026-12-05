@@ -68,6 +68,17 @@
   </div>
 </section>
 <div id="tip"></div>
+<style>
+  #roomMenu{position:fixed;z-index:25;display:none;width:min(320px,calc(100vw - 16px));background:#101213;border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.6);font-size:15px}
+  #roomMenu b{color:var(--energy);font:700 18px "Exo 2",sans-serif}
+  #roomMenu p{color:var(--mute);margin:8px 0}
+  #roomMenu select{width:100%;min-height:44px;font:16px Rubik;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:0 8px}
+  .rmL{display:block;color:var(--mute);font-size:14px;margin:10px 0 4px}
+  .rmR{display:flex;align-items:center;gap:8px;min-height:36px}
+  .rmR input{width:20px;height:20px;accent-color:var(--energy)}
+  #roomMenu .bar button{min-height:40px;font-size:15px}
+</style>
+<div id="roomMenu" role="dialog" aria-label="Дальняя комната"></div>
 
 <!-- ============ СВОДКА ============ -->
 <style>
@@ -249,8 +260,8 @@ document.querySelector('.tabs').addEventListener('click', e => { const b = e.tar
 
 // ---------- Справочники ----------
 let SAY = { harvest: ['⛏', 'Копает энергию у источника'], fill: ['🪂', 'Несёт энергию в спавн или экстеншены'], build: ['⚒', 'Строит'], repair: ['🔧', 'Чинит'], upgrade: ['🔬', 'Улучшает контроллер'], take: ['🚚', 'Берёт энергию из контейнера'], haul: ['🚛', 'Носильщик везёт энергию в контейнер'], stash: ['💼', 'Шахтёр складывает энергию в контейнер'], idle: ['❓', 'Задачи нет'] };
-const ROLES = { worker: 'Рабочий', miner: 'Шахтёр', hauler: 'Носильщик', guard: 'Охранник', reserver: 'Резерватор' };
-const ROLES_PL = { worker: 'Рабочие', miner: 'Шахтёры', hauler: 'Носильщики', guard: 'Охранники', reserver: 'Резерваторы' };
+const ROLES = { worker: 'Рабочий', miner: 'Шахтёр', hauler: 'Носильщик', thief: 'Вор', claimer: 'Клеймер', lhauler: 'Дальнобойщик', guard: 'Охранник', reserver: 'Резерватор' };
+const ROLES_PL = { worker: 'Рабочие', miner: 'Шахтёры', hauler: 'Носильщики', thief: 'Воры', claimer: 'Клеймеры', lhauler: 'Дальнобойщики', guard: 'Охранники', reserver: 'Резерваторы' };
 const PARTS = { W: 'WORK', C: 'CARRY', M: 'MOVE', A: 'ATTACK', R: 'RANGED_ATTACK', H: 'HEAL', K: 'CLAIM', T: 'TOUGH' };
 const TYPES = { spawn: 'Спавн', extension: 'Экстеншен', road: 'Дорога', constructedWall: 'Стена', rampart: 'Рампарт', container: 'Контейнер', storage: 'Хранилище', tower: 'Башня', link: 'Линк', extractor: 'Экстрактор', lab: 'Лаборатория', terminal: 'Терминал', observer: 'Обсервер', powerSpawn: 'Пауэр-спавн', factory: 'Фабрика', nuker: 'Ядерка', keeperLair: 'Логово стража', portal: 'Портал', invaderCore: 'Ядро захватчиков', mineral: 'Минерал' };
 const FLAGS = [
@@ -275,7 +286,7 @@ function clean(src) {
     if (!src || !(f.id in src)) continue;
     const v = src[f.id];
     if (f.b) out[f.id] = !!v;
-    else { const n = Math.round(Number(v)); if (Number.isFinite(n)) out[f.id] = Math.min(f.max, Math.max(f.min, n)); }
+    else { const n = f.dec ? Math.round(Number(v) * 10) / 10 : Math.round(Number(v)); if (Number.isFinite(n)) out[f.id] = Math.min(f.max, Math.max(f.min, n)); }
   }
   return out;
 }
@@ -289,7 +300,7 @@ function renderForm() {
   $('groups').innerHTML = [subTab].map(g => '<div class="grp"><h3>' + g + '</h3>' + F.filter(f => f.g === g).map(f =>
     '<div class="row"><div><label for="f-' + f.id + '">' + f.l + '</label><small>' + f.h + '</small></div>' +
     (f.b ? '<input type="checkbox" id="f-' + f.id + '"' + (S[f.id] ? ' checked' : '') + '>'
-         : '<input type="number" inputmode="numeric" id="f-' + f.id + '" min="' + f.min + '" max="' + f.max + '" value="' + S[f.id] + '">') +
+         : '<input type="number" inputmode="' + (f.dec ? 'decimal' : 'numeric') + '" step="' + (f.dec ? '0.1' : '1') + '" id="f-' + f.id + '" min="' + f.min + '" max="' + f.max + '" value="' + S[f.id] + '">') +
     '</div>').join('') + '</div>').join('');
 }
 // Вторая цифра версии растёт, когда код с изменёнными настройками копируют или отправляют
@@ -298,12 +309,15 @@ function rev() {
   if (!r || r.major !== VER) r = { major: VER, minor: 0, cfg: null };
   return r;
 }
+// Дальние комнаты: { W1N1: { base: 1, mode: 1 | 2 } } — задаются меню на карте
+let REM = store.get('colony.remotes', {});
+const cfgFull = () => Object.assign({}, S, { remotes: REM });
 function pendingVer() {
-  const r = rev(), cur = JSON.stringify(S);
+  const r = rev(), cur = JSON.stringify(cfgFull());
   return VER + '.' + (r.cfg !== null && r.cfg !== cur ? r.minor + 1 : r.minor);
 }
 function commitVer() {
-  const r = rev(), cur = JSON.stringify(S);
+  const r = rev(), cur = JSON.stringify(cfgFull());
   if (r.cfg !== null && r.cfg !== cur) r.minor++;
   r.cfg = cur; store.set('colony.rev', r); build(); showAge();
 }
@@ -311,8 +325,8 @@ function build() {
   const v = pendingVer();
   $('verNow').textContent = v;
   if (!TPL) return;
-  $('code').value = TPL.split('/*VER*/').join(v).replace('/*CFG*/', JSON.stringify(S, null, 2));
-  $('cfg').value = JSON.stringify({ app: 'screeps-colony', ver: VER, settings: S }, null, 1);
+  $('code').value = TPL.split('/*VER*/').join(v).replace('/*CFG*/', JSON.stringify(cfgFull(), null, 2));
+  $('cfg').value = JSON.stringify({ app: 'screeps-colony', ver: VER, settings: S, remotes: REM }, null, 1);
   renderRules();
 }
 
@@ -372,13 +386,14 @@ $('copyCode').addEventListener('click', () => { if (!TPL) return; copy('code', '
 let pass = store.get('colony.pass', '');
 $('passRow').style.display = pass ? 'none' : 'block';
 $('forgetPass').addEventListener('click', () => { pass = ''; store.set('colony.pass', ''); $('passRow').style.display = 'block'; $('linkSt').textContent = 'Пароль забыт'; });
-$('sendCode').addEventListener('click', async () => {
-  const st = $('codeSt');
-  if (!TPL) { st.textContent = 'Код колонии ещё не загружен'; return; }
-  if (!link.url) { st.textContent = 'Сначала впиши адрес посредника во вкладке «Подключение»'; return; }
-  if (!pass) { pass = $('pass').value; if (!pass) { st.textContent = 'Введи пароль'; $('pass').focus(); return; } }
+$('sendCode').addEventListener('click', () => sendToGame($('codeSt')));
+async function sendToGame(st) {
+  if (!TPL) { st.textContent = 'Код колонии ещё не загружен'; return false; }
+  if (!link.url) { st.textContent = 'Сначала впиши адрес посредника во вкладке «Подключение»'; return false; }
+  if (!pass) { pass = $('pass').value; if (!pass) { st.textContent = 'Нужен пароль: введи его во вкладке «Код»'; return false; } }
   const v = pendingVer();
   st.textContent = 'Отправляю…'; $('sendCode').disabled = true;
+  let ok = false;
   try {
     const res = await fetch(link.url + '/deploy', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password: pass, branch: link.branch || 'claude', code: $('code').value }) });
@@ -388,14 +403,16 @@ $('sendCode').addEventListener('click', async () => {
     store.set('colony.pass', pass); $('passRow').style.display = 'none'; $('pass').value = '';
     commitVer();
     st.textContent = 'Версия ' + v + ' отправлена в ветку ' + d.branch + '. В игре заработает со следующего тика.';
+    ok = true;
   } catch (e) {
     st.textContent = e instanceof TypeError ? 'Посредник не отвечает. Обновил worker.js?' : 'Ошибка: ' + e.message;
   }
   $('sendCode').disabled = false;
-});
+  return ok;
+}
 $('copyCfg').addEventListener('click', () => copy('cfg', 'cfgSt'));
 $('doImp').addEventListener('click', () => {
-  try { const o = JSON.parse($('imp').value); S = clean(o.settings || o); save(); renderForm(); build(); $('impSt').textContent = 'Загружено'; $('imp').value = ''; }
+  try { const o = JSON.parse($('imp').value); S = clean(o.settings || o); if (o.remotes) { REM = o.remotes; store.set('colony.remotes', REM); } save(); renderForm(); build(); draw(); $('impSt').textContent = 'Загружено'; $('imp').value = ''; }
   catch (e) { $('impSt').textContent = 'Не похоже на текст настроек'; }
 });
 
@@ -578,6 +595,7 @@ function up(e) {
   const wasTap = !moved && pts.size === 1;
   pts.delete(e.pointerId); if (pts.size < 2) pinch = 0;
   if (!pts.size) cv.classList.remove('drag');
+  if (wasTap) { const l = labelAt(e); if (l) { hideTip(); openRoomMenu(l, e); return; } }
   if (wasTap && e.pointerType !== 'mouse') showTip(e, true);
 }
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -592,7 +610,24 @@ function circle(x, y, r, fill, stroke, lw) {
   if (fill) { ctx.fillStyle = fill; ctx.fill(); }
   if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
 }
+// Подпись комнаты: имя + план; по нажатию — меню дальней комнаты
+let labels = [];
+const MODES = { 1: '⛏ воровство', 2: '🚩 резерв и контейнеры' };
+function roomLabel(rn, ox, oy, s) {
+  const p = REM[rn], text = rn + (p && p.mode ? ' · ' + MODES[p.mode] + ' → база ' + p.base : '');
+  const fs = Math.max(12, Math.min(16, s * 1.2));
+  ctx.font = '600 ' + fs + 'px Rubik, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+  const w = ctx.measureText(text).width + 12, h = fs + 10;
+  ctx.fillStyle = 'rgba(13,15,16,.7)'; ctx.fillRect(ox + 2, oy + 2, w, h);
+  ctx.fillStyle = p && p.mode ? LOOK.energy : LOOK.roomName; ctx.fillText(text, ox + 8, oy + 7);
+  labels.push({ rn, x: ox + 2, y: oy + 2, w, h });
+}
+function labelAt(e) {
+  const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  return labels.find(l => x >= l.x && x <= l.x + l.w && y >= l.y && y <= l.y + l.h);
+}
 function paint() {
+  labels = [];
   raf = 0; if (!W) return;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.fillStyle = LOOK.bg; ctx.fillRect(0, 0, W, H);
@@ -645,7 +680,7 @@ function paint() {
         else if (o[2] === 'keeperLair') { ctx.fillStyle = LOOK.enemy; ctx.fillRect(cx - s * .4, cy - s * .4, s * .8, s * .8); }
         else if (o[2] === 'portal') circle(cx, cy, s * .45, LOOK.link);
       }
-      ctx.fillStyle = LOOK.roomName; ctx.font = '600 ' + Math.max(11, Math.min(16, s * 1.2)) + 'px Rubik, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(rn, ox + 6, oy + 5);
+      roomLabel(rn, ox, oy, s);
       continue;
     }
     // источники и контроллер
@@ -696,9 +731,36 @@ function paint() {
       ctx.font = Math.round(Math.max(10, s * .52)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillStyle = '#fff'; ctx.fillText(say[0], cx, by + bh / 2 + 1);
     }
-    { ctx.fillStyle = LOOK.roomName; ctx.font = '600 ' + Math.max(11, Math.min(16, s * 1.2)) + 'px Rubik, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top'; ctx.fillText(rn, ox + 6, oy + 5); }
+    roomLabel(rn, ox, oy, s);
   }
   if (!roomNames().length) { ctx.fillStyle = LOOK.roomName; ctx.font = '16px Rubik'; ctx.textAlign = 'center'; ctx.fillText('Карта появится, когда придут данные', W / 2, H / 2); }
+}
+
+// ---------- Меню дальней комнаты ----------
+const menu = $('roomMenu');
+function openRoomMenu(l, e) {
+  const rn = l.rn, bases = (live && live.stats && live.stats.bases) || [];
+  if (bases.some(b => b.room === rn)) { menu.innerHTML = '<b>' + esc(rn) + '</b><p>Это твоя база.</p><div class="bar"><button id="rmClose">Закрыть</button></div>'; }
+  else if (!bases.length) { menu.innerHTML = '<b>' + esc(rn) + '</b><p>Нет данных о базах — подожди обновления карты.</p><div class="bar"><button id="rmClose">Закрыть</button></div>'; }
+  else {
+    const p = REM[rn] || { base: bases[0].num, mode: 0 };
+    menu.innerHTML = '<b>' + esc(rn) + '</b>' +
+      '<label class="rmL">С какой базы</label><select id="rmBase">' + bases.map(b => '<option value="' + b.num + '"' + (b.num === p.base ? ' selected' : '') + '>База ' + b.num + ' · ' + esc(b.room) + '</option>').join('') + '</select>' +
+      '<label class="rmL">Режим</label>' +
+      [[0, 'Не трогать'], [1, '⛏ Воровство'], [2, '🚩 Резерв и контейнеры']].map(([v, t]) => '<label class="rmR"><input type="radio" name="rmMode" value="' + v + '"' + ((p.mode || 0) === v ? ' checked' : '') + '> ' + t + '</label>').join('') +
+      '<div class="bar" style="margin-top:10px"><button class="go" id="rmSave">Сохранить и отправить в игру</button><button id="rmClose">Отмена</button></div><div class="status" id="rmSt"></div>';
+    $('rmSave').addEventListener('click', async () => {
+      const mode = +document.querySelector('input[name=rmMode]:checked').value, base = +$('rmBase').value;
+      if (mode) REM[rn] = { base, mode }; else delete REM[rn];
+      store.set('colony.remotes', REM); build(); draw();
+      if (await sendToGame($('rmSt'))) setTimeout(() => { menu.style.display = 'none'; }, 1500);
+    });
+  }
+  $('rmClose').addEventListener('click', () => { menu.style.display = 'none'; });
+  menu.style.display = 'block';
+  const r = cv.getBoundingClientRect();
+  menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, r.left + l.x)) + 'px';
+  menu.style.top = Math.max(8, Math.min(innerHeight - menu.offsetHeight - 8, r.top + l.y + l.h + 6)) + 'px';
 }
 
 // ---------- Подсказки ----------
