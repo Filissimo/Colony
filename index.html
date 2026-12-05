@@ -195,7 +195,7 @@
   <p class="lead">Код смотрит на первые буквы имени флажка. Пока работает только ban, остальные добавим по ходу игры.</p>
   <table><thead><tr><th>Имя</th><th>Что значит</th></tr></thead><tbody id="flags"></tbody></table>
   <h3 class="s">Фигуры крипов на карте</h3>
-  <p class="lead">Толстая часть обводки — сколько комплектов: у рабочего грани от носа, у круглых — дуга сзади (1/8 круга на комплект). Светлый треугольник — нос: куда крип смотрит. Чужие — круги с красной обводкой.</p>
+  <p class="lead">Толстая часть обводки — сколько комплектов: у рабочего и курьера грани от носа, у круглых — дуга сзади (1/8 круга на комплект). Светлый треугольник — нос: куда крип смотрит. Чужие — круги с красной обводкой.</p>
   <table><thead><tr><th>Роль</th><th>Фигура</th></tr></thead><tbody id="parts"></tbody></table>
   <h3 class="s">Номера баз</h3>
   <p class="lead">Код сам нумерует спавны: первый поставленный становится базой 1, следующий базой 2. Имя спавна значения не имеет. Номер понадобится для флажков вроде res1.</p>
@@ -263,8 +263,8 @@ const LOOK = {
   capital: 'rgba(70,200,100,.065)', colony: 'rgba(255,215,60,.06)', orange: 'rgba(255,140,40,.09)', red: 'rgba(255,60,50,.1)',
   nose: '#d6d9db',
   // Фигуры крипов по ролям: форма и цвет обводки
-  roles: { miner: ['square', '#ffe56d'], researcher: ['square', '#b98cff'], hauler: ['circle', '#7fd3ff'], courier: ['circle', '#3d7bff'], thief: ['circle', '#3d7bff'],
-    lhauler: ['circle', '#4fd06a'], worker: ['octagon', '#9aa1a6'], scout: ['triangle', '#9aa1a6'], claimer: ['pentagon', '#9aa1a6'] }, border: '#ffd23c',
+  roles: { miner: ['square', '#ffe56d'], researcher: ['square', '#b98cff'], hauler: ['circle', '#7fd3ff'], courier: ['octagon', '#6b7176'], thief: ['octagon', '#6b7176'],
+    lhauler: ['circle', '#4fd06a'], worker: ['octagon', '#c9ced1'], scout: ['triangle', '#9aa1a6'], claimer: ['pentagon', '#ff8fc8'] }, border: '#ffd23c',
   body: { W: '#ffe56d', C: '#8c8c8c', M: '#a9b7c6', A: '#f93842', R: '#5d80b2', H: '#65fd62', K: '#b99cfb', T: '#ffffff' },
   bubble: 'rgba(16,18,19,.62)', bubbleLine: 'rgba(232,230,223,.35)',
   emojiFromZoom: 9,  // с какого приближения показывать эмодзи (пикселей на клетку)
