@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "18",
+ "major": "19",
  "fields": [
   {
    "g": "Рабочие",
@@ -120,18 +120,27 @@
   },
   {
    "g": "Носильщики",
-   "id": "haulerMin",
-   "l": "Носильщиков минимум",
-   "h": "С этого числа начинает каждая база.",
-   "d": 2,
+   "id": "haulerNormMin",
+   "l": "Норма носильщиков в комплектах, минимум",
+   "h": "Комплект — одна CARRY и одна MOVE. С этой нормы начинает каждая база; растёт и уменьшается по одному комплекту.",
+   "d": 10,
    "min": 1,
-   "max": 30
+   "max": 200
+  },
+  {
+   "g": "Носильщики",
+   "id": "haulerMinSets",
+   "l": "Комплектов в носильщике, минимум",
+   "h": "Если до нормы не хватает меньше — спавн ждёт. Иначе делит недостающее на носильщиков поровну.",
+   "d": 3,
+   "min": 1,
+   "max": 25
   },
   {
    "g": "Носильщики",
    "id": "haulerMaxSets",
-   "l": "Наборов CARRY+MOVE в теле, максимум",
-   "h": "Один набор стоит 100 энергии.",
+   "l": "Комплектов в носильщике, максимум",
+   "h": "Один комплект — CARRY+MOVE, 100 энергии.",
    "d": 5,
    "min": 1,
    "max": 25
@@ -140,9 +149,18 @@
    "g": "Носильщики",
    "id": "haulerUpPct",
    "l": "Добавить носильщика, если контейнер у источника заполнен больше, %",
-   "h": "Хватит одного такого контейнера.",
+   "h": "Хватит одного такого контейнера — но только если самый пустой контейнер заполнен меньше порога ниже.",
    "d": 90,
    "min": 1,
+   "max": 100
+  },
+  {
+   "g": "Носильщики",
+   "id": "haulerEmptyPct",
+   "l": "…и самый пустой контейнер заполнен меньше, %",
+   "h": "Если самый пустой полнее — носильщики справляются, норма не растёт. На доставку не влияет.",
+   "d": 70,
+   "min": 0,
    "max": 100
   },
   {
@@ -278,7 +296,7 @@
   },
   {
    "t": "Два контейнера: носильщики",
-   "h": "<ul><li>Появляются, когда в комнате любые 2 контейнера. Тело: CARRY и MOVE поровну, не больше {haulerMaxSets} наборов по 100 энергии.</li><li><b>Работа:</b> берут энергию из самого полного контейнера, везут сначала в спавн и экстеншены, потом в самый пустой контейнер. Если носильщик везёт в контейнер, а спавн или экстеншены опустели, — разворачивается к ним. Каждый записывает, сколько везёт или заберёт, и остальные это учитывают — в пустой контейнер может поехать двое или трое.</li><li><b>Норма у каждой базы своя</b>, начинается с {haulerMin}.</li><li>Если хоть один контейнер у источника полнее {haulerUpPct}% — норма +1, но не раньше чем через {haulerUpWait} тиков после выхода нового носильщика со спавна. Отсчёт на уменьшение при этом сбрасывается.</li><li>Если все контейнеры у источников ниже {haulerDownPct}% — идёт отсчёт, через {haulerDownTicks} тиков норма −1 (не ниже {haulerMin}). Между порогами — зона покоя: отсчёт на паузе.</li><li>Носильщик вернул энергию в тот же контейнер, откуда взял, — отсчёт на уменьшение продвигается на {samePenalty} тиков.</li><li><b>Рабочие при носильщиках:</b> их норма {workersWithHaulers}, они только строят, чинят и улучшают контроллер. Если во всех контейнерах вместе больше {extraWorkerPct}% — делается один рабочий сверх нормы. Если не осталось ни одного носильщика (вышедшего со спавна), рабочие снова наполняют спавн и экстеншены.</li></ul>"
+   "h": "<ul><li>Появляются, когда в комнате любые 2 контейнера. Тело — комплекты CARRY+MOVE по 100 энергии.</li><li><b>Норма считается в комплектах</b>, у каждой базы своя, начинается с {haulerNormMin}.</li><li><b>Спавн:</b> если до нормы не хватает меньше {haulerMinSets} комплектов — ждёт. Иначе делит недостающее поровну на носильщиков от {haulerMinSets} до {haulerMaxSets} комплектов (не хватает 7 — 4 и 3; 11 — 4, 4 и 3).</li><li><b>Работа:</b> берут энергию из самого полного контейнера, везут сначала в спавн и экстеншены, потом в самый пустой контейнер. Если носильщик везёт в контейнер, а спавн или экстеншены опустели, — разворачивается к ним. Каждый записывает, сколько везёт или заберёт, и остальные это учитывают.</li><li><b>Рост нормы +1 комплект:</b> хоть один контейнер у источника полнее {haulerUpPct}% и при этом самый пустой контейнер меньше {haulerEmptyPct}% — значит, довозить не успевают. Не раньше чем через {haulerUpWait} тиков после выхода нового носильщика. Отсчёт на уменьшение при этом сбрасывается.</li><li><b>Уменьшение −1 комплект:</b> все контейнеры у источников ниже {haulerDownPct}% — идёт отсчёт, через {haulerDownTicks} тиков норма уменьшается (не ниже {haulerNormMin}). В остальных случаях — зона покоя: отсчёт на паузе. Лишних никто не убивает: просто замена придёт меньше или не придёт.</li><li>Носильщик вернул энергию в тот же контейнер, откуда взял, — отсчёт на уменьшение продвигается на {samePenalty} тиков.</li><li><b>Рабочие при носильщиках:</b> их норма {workersWithHaulers}, они только строят, чинят и улучшают контроллер. Если во всех контейнерах вместе больше {extraWorkerPct}% — делается один рабочий сверх нормы. Если не осталось ни одного носильщика (вышедшего со спавна), рабочие снова наполняют спавн и экстеншены.</li></ul>"
   },
   {
    "t": "Подбор брошенной энергии",
@@ -324,7 +342,7 @@ module.exports.loop = function () {
   const srcLoad = {};
   const res = { take: {}, give: {} };
   const crowd = {}; // сколько рабочих работает на одну цель
-  const baseInfo = home => info[home] || (info[home] = { workers: 0, haulers: 0, haulersOut: 0, miners: {} });
+  const baseInfo = home => info[home] || (info[home] = { workers: 0, haulers: 0, haulersOut: 0, haulerSets: 0, miners: {} });
   for (const name in Game.creeps) {
     const c = Game.creeps[name];
     const m = c.memory;
@@ -337,6 +355,7 @@ module.exports.loop = function () {
       if (m.full && m.tid && m.task !== 'fill') crowd[m.tid] = (crowd[m.tid] || 0) + 1;
     } else if (m.role === 'hauler') {
       b.haulers++;
+      b.haulerSets += c.body.filter(p => p.type === CARRY).length; // комплект = CARRY + MOVE
       if (!c.spawning) b.haulersOut++;
       if (m.take) res.take[m.take.id] = (res.take[m.take.id] || 0) + m.take.a;
       if (m.give) res.give[m.give.id] = (res.give[m.give.id] || 0) + m.give.a;
@@ -442,11 +461,18 @@ function runBase(room, spawns, b) {
   }
   const fits = body => body.length * CREEP_SPAWN_TIME < reserve; // успеет отспавниться до смены шахтёра
 
-  // 3. Носильщики
-  if (haulerStage && b.haulers < mem.hNorm) {
-    const body = haulerBody(room.energyCapacityAvailable);
-    if (body && fits(body)) make(body, 'h', { role: 'hauler' });
-    return;
+  // 3. Носильщики: норма в комплектах; не хватает меньше минимума — ждём, иначе делим недостающее поровну
+  if (haulerStage) {
+    const missing = mem.hSets - b.haulerSets;
+    if (missing >= CFG.haulerMinSets) {
+      const k = Math.ceil(missing / CFG.haulerMaxSets);
+      const sets = Math.min(CFG.haulerMaxSets, Math.max(CFG.haulerMinSets, Math.ceil(missing / k)), Math.floor(room.energyCapacityAvailable / 100));
+      if (sets >= 1) {
+        const body = haulerBody(sets);
+        if (fits(body)) make(body, 'h', { role: 'hauler' });
+        return;
+      }
+    }
   }
 
   // 4. Рабочие
@@ -464,18 +490,22 @@ function runBase(room, spawns, b) {
 }
 
 // Норма носильщиков своя у каждой комнаты
+// Норма в комплектах (CARRY+MOVE), своя у каждой комнаты
 function updateHaulerNorm(mem, cc, b) {
-  if (mem.hNorm === undefined || mem.hNorm < CFG.haulerMin) mem.hNorm = CFG.haulerMin;
+  if (mem.hNorm !== undefined) delete mem.hNorm; // старая норма в крипах больше не нужна
+  if (mem.hSets === undefined || mem.hSets < CFG.haulerNormMin) mem.hSets = CFG.haulerNormMin;
   if (!cc.srcList.length) return;
   const fills = cc.srcList.map(c => fillOf(c) * 100);
-  if (fills.some(f => f > CFG.haulerUpPct)) {
+  const emptiest = Math.min(...cc.all.map(c => fillOf(c) * 100));
+  // Рост: у источника копится, а до самого пустого контейнера довозить не успевают
+  if (fills.some(f => f > CFG.haulerUpPct) && emptiest < CFG.haulerEmptyPct) {
     mem.hDown = 0; // отсчёт на уменьшение сбрасывается
-    if (b.haulersOut >= mem.hNorm && Game.time - (mem.hLastNew || 0) >= CFG.haulerUpWait) mem.hNorm++;
+    if (b.haulers === b.haulersOut && Game.time - (mem.hLastNew || 0) >= CFG.haulerUpWait) mem.hSets++;
     return;
   }
   if (fills.every(f => f < CFG.haulerDownPct)) mem.hDown = (mem.hDown || 0) + 1; // в зоне покоя — пауза
   if ((mem.hDown || 0) >= CFG.haulerDownTicks) {
-    if (mem.hNorm > CFG.haulerMin) mem.hNorm--;
+    if (mem.hSets > CFG.haulerNormMin) mem.hSets--;
     mem.hDown = 0;
   }
 }
@@ -488,9 +518,7 @@ function workerBody(energy) {
   return body;
 }
 
-function haulerBody(energy) {
-  const n = Math.min(Math.floor(energy / 100), CFG.haulerMaxSets, 25);
-  if (n < 1) return null;
+function haulerBody(n) {
   const body = [];
   for (let i = 0; i < n; i++) body.push(CARRY, MOVE);
   return body;
@@ -1205,7 +1233,7 @@ function makeStats() {
       ext: ext, extMax: CONTROLLER_STRUCTURES[STRUCTURE_EXTENSION][c.level] || 0,
       sites: room.find(FIND_MY_CONSTRUCTION_SITES).length,
       conts: roomContainers(room).all.length,
-      hNorm: (Memory.rooms[rn] && Memory.rooms[rn].hNorm) || 0,
+      hNorm: Memory.rooms[rn] && Memory.rooms[rn].hSets ? Memory.rooms[rn].hSets + ' компл.' : 0,
       sources: room.find(FIND_SOURCES).map(s => [s.pos.x, s.pos.y].concat(sourceStat(rn, s))),
       roles: roles[rn] || {}
     });
