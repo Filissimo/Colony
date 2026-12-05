@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "37",
+ "major": "38",
  "fields": [
   {
    "g": "Рабочие",
@@ -667,7 +667,7 @@ function runBase(room, spawns, b, ri) {
   if (!spawn) return;
   const num = spawn.memory.num;
   const make = (body, prefix, memory) => {
-    if (bodyCost(body) > room.energyAvailable) return;
+    if (bodyCost(body) > room.energyAvailable) { spawn.memory.wantT = Game.time; return; } // надо, но ждёт энергию
     spawn.spawnCreep(body, prefix + num + '_' + Game.time.toString(36), { memory: Object.assign({ home: room.name }, memory) });
   };
   // ровно по одному решению спавна за тик
@@ -1803,15 +1803,18 @@ function trackSpawnBusy() {
   const k = Math.floor(Game.time / 100);
   for (const name in Game.spawns) {
     const s = Game.spawns[name], mm = s.memory;
-    if (!mm.bz || mm.bzK === undefined || k - mm.bzK >= 15) { mm.bz = new Array(15).fill(0); mm.bzK = k; mm.bzT = mm.bzT || Game.time; }
-    while (mm.bzK < k) { mm.bzK++; mm.bz[mm.bzK % 15] = 0; }
-    if (s.spawning) mm.bz[k % 15]++;
+    if (!mm.bz || !mm.bw || mm.bzK === undefined || k - mm.bzK >= 15) { mm.bz = new Array(15).fill(0); mm.bw = new Array(15).fill(0); mm.bzK = k; mm.bzT = mm.bzT || Game.time; }
+    while (mm.bzK < k) { mm.bzK++; mm.bz[mm.bzK % 15] = 0; mm.bw[mm.bzK % 15] = 0; }
+    if (s.spawning) mm.bz[k % 15]++;                          // спавнит
+    else if (mm.wantT === Game.time) mm.bw[k % 15]++;         // надо спавнить, но ждёт энергию
   }
 }
+// [занят всего %, спавнит %, ждёт энергию %]
 function spawnBusyPct(s) {
-  const mm = s.memory; if (!mm.bz) return 0;
-  const span = Math.min(Game.time - mm.bzT + 1, 1400 + Game.time % 100 + 1);
-  return Math.round(mm.bz.reduce((a, b) => a + b, 0) / Math.max(1, span) * 100);
+  const mm = s.memory; if (!mm.bz || !mm.bw) return [0, 0, 0];
+  const span = Math.max(1, Math.min(Game.time - mm.bzT + 1, 1400 + Game.time % 100 + 1));
+  const a = mm.bz.reduce((x, y) => x + y, 0), w = mm.bw.reduce((x, y) => x + y, 0);
+  return [Math.round((a + w) / span * 100), Math.round(a / span * 100), Math.round(w / span * 100)];
 }
 
 // Каждый тик: что видно в дальних комнатах, нормы курьеров и дальнобойщиков
@@ -2181,7 +2184,7 @@ function makeStats() {
       researchers: researchersFor(byRoom[rn].num),
       sources: room.find(FIND_SOURCES).map(s => [s.pos.x, s.pos.y].concat(sourceStat(rn, s))),
       roles: roles[rn] || {},
-      busy: byRoom[rn].spawns.map(n => [n, spawnBusyPct(Game.spawns[n])]),
+      busy: byRoom[rn].spawns.map(n => [n].concat(spawnBusyPct(Game.spawns[n]))),
       colonies: colonyStats(byRoom[rn].num)
     });
   }

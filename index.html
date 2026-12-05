@@ -1160,7 +1160,7 @@ function renderStats() {
       facts.append(d);
     }
     for (const r in b.roles) if (!(r === 'hauler' && b.hSizes) && r !== 'researcher') fact(ROLES_PL[r] || r, b.roles[r]);
-    for (const [n, pct] of b.busy || []) fact('Спавн ' + n + ' занят', pct + '% за 1500 тиков');
+    for (const [n, pct, sp, wt] of b.busy || []) fact('Спавн ' + n + ' занят', pct + '% за 1500 тиков' + (sp !== undefined ? ' (спавнит ' + sp + '%, ждёт энергию ' + wt + '%)' : '')); facts.lastChild.className = 'wide';
     box.append(facts);
     renderSources(b.sources, box);
     // Колонии базы
