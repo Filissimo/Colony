@@ -79,8 +79,21 @@
   #roomMenu .bar button{min-height:40px;font-size:15px}
 </style>
 <div id="roomMenu" role="dialog" aria-label="Дальняя комната"></div>
+<div id="login"><form id="loginBox">
+  <h3>Колония</h3>
+  <label for="lpass">Пароль</label>
+  <input id="lpass" type="password" autocomplete="current-password">
+  <div class="bar"><button class="go" id="lGo" type="submit">Войти</button><button id="lSetup" type="button">Подключение</button></div>
+  <div class="status" id="lSt"></div>
+</form></div>
 <div id="diffBg"><div id="diffBox" role="dialog" aria-label="Что уйдёт в игру"></div></div>
 <style>
+  #login{position:fixed;inset:0;z-index:40;display:none;background:var(--bg);align-items:flex-start;justify-content:center;padding:60px 16px}
+  #loginBox{width:min(360px,100%);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+  #loginBox h3{color:var(--energy);font:700 24px "Exo 2",sans-serif;margin:0 0 12px}
+  #loginBox label{display:block;color:var(--mute);margin-bottom:6px}
+  #loginBox input{width:100%;box-sizing:border-box;min-height:44px;font:16px Rubik;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:0 10px}
+  #loginBox .bar{margin-top:12px}
   #diffBg{position:fixed;inset:0;z-index:30;display:none;background:rgba(0,0,0,.6);align-items:flex-start;justify-content:center;padding:16px 8px;overflow-y:auto}
   #diffBox{width:min(460px,100%);background:#101213;border:1px solid var(--line);border-radius:14px;padding:14px 16px;font-size:15px}
   #diffBox h3{color:var(--energy);font:700 19px "Exo 2",sans-serif;margin:0 0 6px}
@@ -157,10 +170,6 @@
 <section class="panel" id="p-code"><div class="wrap page">
   <h2>Код для Screeps</h2>
   <p class="lead">Версия кода: <b id="verNow"></b>. Нажми «Отправить в игру», и код сам загрузится в Screeps. Или скопируй и вставь вручную в модуль <b>main</b>.</p>
-  <div id="passRow" style="display:none;margin-bottom:12px">
-    <label for="pass" style="display:block;margin:0 0 6px">Пароль для отправки (тот, что в секрете PASSWORD)</label>
-    <input id="pass" type="password" autocomplete="current-password">
-  </div>
   <div class="bar" style="margin-bottom:12px"><button class="go" id="sendCode">Отправить в игру</button><button id="copyCode">Скопировать код</button><span class="status" id="codeSt"></span></div>
   <textarea id="code" rows="22" readonly spellcheck="false"></textarea>
 </div></section>
@@ -215,10 +224,11 @@
         <ul style="padding-left:20px">
           <li><code>SCREEPS_TOKEN</code> — тип Secret, значение: токен Screeps.</li>
           <li><code>ALLOWED_ORIGIN</code> — адрес сайта только до .io, без косой черты в конце, например <code>https://твой-ник.github.io</code>.</li>
-          <li><code>PASSWORD</code> — тип Secret, любой пароль для кнопки «Отправить в игру».</li>
+          <li><code>PASSWORD</code> — тип Secret, длинный пароль на вход на сайт и на отправку в игру.</li>
         </ul>Нажми Deploy.</li>
+      <li><b>Замок от перебора паролей.</b> Storage &amp; Databases → KV → Create, имя любое, например colony-locks. Потом в воркере: Settings → Bindings → Add → KV namespace, имя переменной <code>LOCKS</code>, выбери созданное хранилище, Deploy.</li>
       <li><b>Подключение.</b> Открой сайт, на этой вкладке впиши адрес воркера (вида <code>https://colony.твой-аккаунт.workers.dev</code>), шард и имя ветки кода в Screeps. Нажми «Сохранить».</li>
-      <li><b>Первый запуск.</b> Во вкладке «Код» нажми «Отправить в игру» и введи пароль. Через несколько тиков на карте появятся крипы.</li>
+      <li><b>Первый запуск.</b> Войди по паролю, во вкладке «Код» нажми «Отправить в игру». Через несколько тиков на карте появятся крипы.</li>
     </ol>
     <p class="lead" style="margin:10px 0 0">Если сайт пишет «не задан SCREEPS_TOKEN» — проверь написание имени. Секрет нельзя поправить: удали запись и создай заново.</p>
     <div class="bar" style="margin-top:12px"><button id="copyWorker">Скопировать код посредника</button><span class="status" id="workerSt"></span></div>
@@ -414,9 +424,26 @@ function copy(ta, st) {
 $('copyCode').addEventListener('click', () => { if (!TPL) return; copy('code', 'codeSt'); commitVer(); });
 
 // ---------- Отправка в игру ----------
+// ---------- Вход по паролю (проверяет сам воркер) ----------
 let pass = store.get('colony.pass', '');
-$('passRow').style.display = pass ? 'none' : 'block';
-$('forgetPass').addEventListener('click', () => { pass = ''; store.set('colony.pass', ''); $('passRow').style.display = 'block'; $('linkSt').textContent = 'Пароль забыт'; });
+function needLogin(msg) {
+  pass = ''; store.set('colony.pass', '');
+  $('login').style.display = 'flex'; $('lSt').textContent = msg || '';
+}
+$('loginBox').addEventListener('submit', async e => {
+  e.preventDefault();
+  const p = $('lpass').value; if (!p) return;
+  if (!link.url) { $('lSt').textContent = 'Сначала впиши адрес посредника: кнопка «Подключение»'; return; }
+  $('lGo').disabled = true; $('lSt').textContent = 'Проверяю…';
+  try {
+    const d = await fetch(link.url + '/map?shard=' + encodeURIComponent(link.shard), { headers: { 'X-Pass': p } }).then(r => r.json());
+    if (d.badPassword || d.locked || d.needPassword) $('lSt').textContent = d.error;
+    else { pass = p; store.set('colony.pass', p); $('lpass').value = ''; $('lSt').textContent = ''; $('login').style.display = 'none'; poll(); }
+  } catch (err) { $('lSt').textContent = 'Посредник не отвечает'; }
+  $('lGo').disabled = false;
+});
+$('lSetup').addEventListener('click', () => { $('login').style.display = 'none'; openTab('link'); });
+$('forgetPass').addEventListener('click', () => { needLogin('Пароль забыт'); });
 $('sendCode').addEventListener('click', () => sendToGame($('codeSt')));
 // ---------- Защита от дурака: что именно уйдёт в игру ----------
 const DMODES = { 0: 'не трогать', 1: 'воровство', 2: 'резерв и контейнеры' };
@@ -481,7 +508,7 @@ function confirmSend() {
 async function sendToGame(st) {
   if (!TPL) { st.textContent = 'Код колонии ещё не загружен'; return false; }
   if (!link.url) { st.textContent = 'Сначала впиши адрес посредника во вкладке «Подключение»'; return false; }
-  if (!pass) { pass = $('pass').value; if (!pass) { st.textContent = 'Нужен пароль: введи его во вкладке «Код»'; return false; } }
+  if (!pass) { needLogin('Войди, чтобы отправить код'); st.textContent = 'Нужен пароль'; return false; }
   if (!(await confirmSend())) { st.textContent = 'Отправка отменена'; return false; }
   const v = pendingVer();
   st.textContent = 'Отправляю…'; $('sendCode').disabled = true;
@@ -490,9 +517,9 @@ async function sendToGame(st) {
     const res = await fetch(link.url + '/deploy', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password: pass, branch: link.branch || 'claude', code: $('code').value }) });
     const d = await res.json();
-    if (d.badPassword) { pass = ''; store.set('colony.pass', ''); $('passRow').style.display = 'block'; throw new Error('Неверный пароль'); }
+    if (d.badPassword || d.needPassword) { needLogin(d.error); throw new Error(d.error); }
+    if (d.locked) throw new Error(d.error);
     if (!d.ok) throw new Error(d.error || 'не получилось');
-    store.set('colony.pass', pass); $('passRow').style.display = 'none'; $('pass').value = '';
     commitVer();
     st.textContent = 'Версия ' + v + ' отправлена в ветку ' + d.branch + '. В игре заработает со следующего тика.';
     ok = true;
@@ -516,7 +543,8 @@ $('saveLink').addEventListener('click', () => {
   $('linkSt').textContent = store.set('colony.site', link) ? 'Сохранено' : 'Браузер не даёт сохранять';
   live = null; stat = null; poll();
 });
-const api = path => fetch(link.url.replace(/\/+$/, '') + path + (path.includes('?') ? '&' : '?') + 'shard=' + encodeURIComponent(link.shard)).then(r => r.json());
+const api = path => fetch(link.url.replace(/\/+$/, '') + path + (path.includes('?') ? '&' : '?') + 'shard=' + encodeURIComponent(link.shard), { headers: { 'X-Pass': pass } })
+  .then(r => r.json()).then(d => { if (d.badPassword || d.needPassword) needLogin(d.error); return d; });
 
 // ---------- Данные ----------
 let live = null, stat = null, lastErr = '', me = '';
@@ -525,6 +553,7 @@ const loadingTerrain = {};
 
 async function poll() {
   if (!link.url) { setStatus('Впиши адрес посредника во вкладке «Подключение».', true); return; }
+  if (!pass) { needLogin(); setStatus('Нужен вход по паролю', true); return; }
   try {
     const d = await api('/map');
     if (d.error) throw new Error(d.error);
@@ -602,7 +631,7 @@ async function loadTerrain(rn) {
   let t = store.get(key, null), fetched = false;
   if (!t) {
     fetched = true;
-    try { const d = await api('/terrain?room=' + rn); t = d.terrain || ''; store.set(key, t); } catch (e) {}
+    try { const d = await api('/terrain?room=' + rn); t = d.terrain || ''; if (t) store.set(key, t); } catch (e) {}
   }
   loadingTerrain[rn] = false;
   if (!t) { terrain[rn] = 'none'; return fetched; }
