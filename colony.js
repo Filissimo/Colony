@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "36",
+ "major": "37",
  "fields": [
   {
    "g": "Рабочие",
@@ -473,7 +473,7 @@
   },
   {
    "t": "Общее",
-   "h": "<ul><li>Спавны нумеруются сами: первый — база 1. Номер понадобится для флажков вроде res1.</li><li>Карта и сводка пишутся в память раз в {mapEvery} тиков, расположение построек — сразу при изменении, прочность — раз в 100 тиков.</li></ul>"
+   "h": "<ul><li>Спавны нумеруются сами: первый — база 1. Номер понадобится для флажков вроде res1.</li><li>Карта и сводка пишутся в память раз в {mapEvery} тиков, расположение построек — сразу при изменении, прочность — раз в 100 тиков.</li><li><b>Ходьба.</b> Если цель в той же комнате, крип ищет путь только внутри неё и не ступает на клетки выхода у края — так не перескакивает в соседнюю комнату и не скачет через границу. Стоит на краю — сначала шаг вглубь. Если внутри комнаты пути нет совсем — идёт через соседние.</li></ul>"
   }
  ]
 }
@@ -485,6 +485,47 @@ const CODE_VER = '/*VER*/';
 
 const SAY = { harvest: '⛏', fill: '🪂', build: '⚒', repair: '🔧', upgrade: '🔬', idle: '❓', take: '🚚', haul: '🚛', stash: '💼', loot: '🧺', wait: '⏳', full: '🈵', travel: '🧭', home: '🏠', claim: '🚩', scout: '🔭' };
 const MEM_VER = 1;
+
+// ---------- Ходьба без прыжков через границу ----------
+// Цель в той же комнате — путь только внутри неё и не по клеткам выхода (край карты); стоит на краю — сначала шаг вглубь.
+// Пути внутри комнаты нет — тогда как обычно, через соседние.
+const EDGE = p => p.x === 0 || p.y === 0 || p.x === 49 || p.y === 49;
+function noEdges(target, inner) {
+  return (rn, m) => {
+    const r = inner ? inner(rn, m) : undefined, mm = r instanceof PathFinder.CostMatrix ? r : m;
+    for (let i = 0; i < 50; i++) {
+      for (const [x, y] of [[i, 0], [i, 49], [0, i], [49, i]]) if (!(x === target.x && y === target.y)) mm.set(x, y, 255);
+    }
+    return mm;
+  };
+}
+function stepInward(c) {
+  const p = c.pos, dx = p.x === 0 ? 1 : p.x === 49 ? -1 : 0, dy = p.y === 0 ? 1 : p.y === 49 ? -1 : 0;
+  const tries = dx && dy ? [[dx, dy]] : dx ? [[dx, 0], [dx, -1], [dx, 1]] : [[0, dy], [-1, dy], [1, dy]];
+  const terrain = c.room.getTerrain();
+  for (const [ix, iy] of tries) {
+    const x = p.x + ix, y = p.y + iy;
+    if (x < 1 || y < 1 || x > 48 || y > 48 || (terrain.get(x, y) & TERRAIN_MASK_WALL)) continue;
+    if (c.room.lookForAt(LOOK_CREEPS, x, y).length) continue;
+    if (c.room.lookForAt(LOOK_STRUCTURES, x, y).some(s => OBSTACLE_OBJECT_TYPES.includes(s.structureType))) continue;
+    return c.move(c.pos.getDirectionTo(x, y));
+  }
+  return ERR_NO_PATH;
+}
+if (typeof Creep !== 'undefined' && !Creep.prototype._moveToOrig) {
+  Creep.prototype._moveToOrig = Creep.prototype.moveTo;
+  Creep.prototype.moveTo = function (a, b, c) {
+    let pos, opts;
+    if (typeof a === 'number') { pos = new RoomPosition(a, b, this.room.name); opts = c; }
+    else { pos = a && (a.pos || a); opts = b; }
+    if (!pos || pos.roomName !== this.room.name) return this._moveToOrig(a, b, c);
+    if (EDGE(this.pos) && !this.pos.isEqualTo(pos) && stepInward(this) === OK) return OK;
+    const o = Object.assign({}, opts || {});
+    o.maxRooms = 1; o.costCallback = noEdges(pos, o.costCallback);
+    const r = this._moveToOrig(pos, o);
+    return r === ERR_NO_PATH ? this._moveToOrig(pos, opts || {}) : r;
+  };
+}
 
 module.exports.loop = function () {
   // Один раз при переходе на этот код стираем память старого кода
