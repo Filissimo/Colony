@@ -1099,6 +1099,17 @@ function meter(label, a, b) {
   const bar = el('div', 'mbar'), fill = el('i'); fill.style.width = (b ? Math.min(100, a / b * 100) : 0) + '%'; bar.append(fill);
   m.append(lab, bar); return m;
 }
+// Источники: добыча за цикл и полоска — одинаково у базы и у колоний
+function renderSources(list, box) {
+  for (const so of list || []) {
+    const st = so.slice(2), row = el('div', 'meter');
+    if (!st[4]) { row.append(el('div', 'lab', 'Источник ' + so[0] + ',' + so[1] + ': пока нет полного цикла')); box.append(row); continue; }
+    const lab = el('div', 'lab');
+    lab.append(el('span', '', 'Источник ' + so[0] + ',' + so[1] + ': упущено ' + st[2] + ', простой ' + st[3] + ' т. (циклов: ' + st[4] + ')'), el('span', '', num2(st[0]) + ' из ' + num2(st[1])));
+    const bar = el('div', 'mbar'), fill = el('i'); fill.style.width = Math.min(100, st[0] / st[1] * 100) + '%'; bar.append(fill);
+    row.append(lab, bar); box.append(row);
+  }
+}
 function renderStats() {
   const s = live && live.stats; if (!s) return;
   const tiles = $('tiles'); tiles.textContent = '';
@@ -1133,33 +1144,25 @@ function renderStats() {
       minus.style.cssText = plus.style.cssText = 'min-height:36px;padding:0 12px';
       minus.addEventListener('click', () => setResearchers(b.num, -1));
       plus.addEventListener('click', () => setResearchers(b.num, 1));
-      const want = resFor(b.num), inGame = b.researchers;
-      d.append(el('em', '', 'Исследователи: '), minus, el('b', '', String(want)), plus);
+      const want = resFor(b.num), inGame = b.researchers, have = (b.roles && b.roles.researcher) || 0;
+      d.append(el('em', '', 'Исследователи: '), minus, el('b', '', have + '/' + want), plus);
       if (inGame !== undefined && inGame !== want) d.append(el('span', 'status', '(в игре ' + inGame + ')'));
       facts.append(d);
     }
-    for (const r in b.roles) if (!(r === 'hauler' && b.hSizes)) fact(ROLES_PL[r] || r, b.roles[r]);
+    for (const r in b.roles) if (!(r === 'hauler' && b.hSizes) && r !== 'researcher') fact(ROLES_PL[r] || r, b.roles[r]);
     for (const [n, pct] of b.busy || []) fact('Спавн ' + n + ' занят', pct + '% за 1500 тиков');
     box.append(facts);
+    renderSources(b.sources, box);
     // Колонии базы
     for (const c of b.colonies || []) {
       const d = el('div', 'colony'), k = colKind(c.room);
       d.append(el('b', '', c.room + ' · ' + colLevel(c.room)));
       const parts = Object.keys(c.roles).map(r => (ROLES_PL[r] || r) + ': ' + c.roles[r]);
-      if (c.src) parts.push('источники: ' + c.src.map(q => q[0] + '/' + q[1]).join(', '));
-      else parts.push('источники: нет обзора');
-      d.append(el('div', 'sub', parts.join(' · ')));
+      if (parts.length) d.append(el('div', 'sub', parts.join(' · ')));
       if (c.seen !== null && c.redT) d.append(el('div', 'warn', 'Врага видели ' + c.seen + ' тиков назад' + (k === 'orange' && c.cour !== null ? ', курьеры работают уже ' + c.cour + ' тиков' : '')));
+      if (c.src && c.src.length && c.src[0].length > 2) renderSources(c.src, d); else d.append(el('div', 'sub', 'Источники: ещё не разведаны'));
       d.style.borderLeftColor = k === 'red' ? 'var(--enemy, #ff5a4a)' : k === 'orange' ? '#ffa04a' : '#ffd23c';
       box.append(d);
-    }
-    for (const so of b.sources || []) {
-      const st = so.slice(2), row = el('div', 'meter');
-      if (!st[4]) { row.append(el('div', 'lab', 'Источник ' + so[0] + ',' + so[1] + ': пока нет полного цикла')); box.append(row); continue; }
-      const lab = el('div', 'lab');
-      lab.append(el('span', '', 'Источник ' + so[0] + ',' + so[1] + ': упущено ' + st[2] + ', простой ' + st[3] + ' т. (циклов: ' + st[4] + ')'), el('span', '', num2(st[0]) + ' из ' + num2(st[1])));
-      const bar = el('div', 'mbar'), fill = el('i'); fill.style.width = Math.min(100, st[0] / st[1] * 100) + '%'; bar.append(fill);
-      row.append(lab, bar); box.append(row);
     }
     bases.append(box);
   }

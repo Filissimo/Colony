@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "34",
+ "major": "35",
  "fields": [
   {
    "g": "Рабочие",
@@ -2160,7 +2160,9 @@ function colonyStats(num) {
     for (const n in Game.creeps) { const m = Game.creeps[n].memory; if (m.troom === rn) roles[m.role] = (roles[m.role] || 0) + 1; }
     return { room: rn, st: rm.stage === undefined ? 0 : rm.stage, redT: rm.redT || 0,
       seen: rm.hostile ? Game.time - rm.hostile.t : null, cour: rm.firstThief ? Game.time - rm.firstThief : null,
-      roles: roles, src: room ? room.find(FIND_SOURCES).map(s => [s.energy, s.energyCapacity]) : null };
+      roles: roles,
+      // Источники — как у базы: [x, y, добыча в тик, потолок, упущено, простой, циклов]
+      src: (rm.sources || []).map(q => [q.x, q.y].concat(sourceStat(rn, (room && Game.getObjectById(q.id)) || { id: q.id, energyCapacity: SOURCE_ENERGY_NEUTRAL_CAPACITY }))) };
   });
 }
 
