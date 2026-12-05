@@ -261,7 +261,7 @@ const LOOK = {
   spawn: '#ffe56d', extension: '#d8d2b0', container: '#a5845c', storage: '#c9b458', tower: '#9fb4c7', link: '#b98cff',
   other: '#8a9196', mineral: '#e0e0e0', controller: '#3c4246', fog: 'rgba(13,15,16,.35)',
   capital: 'rgba(70,200,100,.065)', colony: 'rgba(255,215,60,.06)', orange: 'rgba(255,140,40,.09)', red: 'rgba(255,60,50,.1)',
-  nose: '#d6d9db',
+  nose: '#d6d9db', fillEmpty: '#3a3914',
   // Фигуры крипов по ролям: форма и цвет обводки
   roles: { miner: ['square', '#ffe56d'], researcher: ['square', '#b98cff'], hauler: ['circle', '#7fd3ff'], courier: ['octagon', '#6b7176'], thief: ['octagon', '#6b7176'],
     lhauler: ['circle', '#4fd06a'], worker: ['octagon', '#c9ced1'], scout: ['triangle', '#9aa1a6'], claimer: ['pentagon', '#ff8fc8'] }, border: '#ffd23c',
@@ -907,7 +907,13 @@ function paint() {
         const sets = Math.min(8, cnt('C')), half = sets * Math.PI / 8;
         if (sets) { ctx.beginPath(); ctx.arc(cx, cy, R0, face + Math.PI - half, face + Math.PI + half); ctx.strokeStyle = col; ctx.lineWidth = thick; ctx.stroke(); }
       }
-      if (c[6] && c[5]) circle(cx, cy, s * .24 * Math.sqrt(c[5] / c[6]), LOOK.energy);
+      // Заполненность: жёлтая дуга по часовой от верха, пустая часть — тёмно-оливковая; полная — целый круг
+      if (c[6]) {
+        const rr = s * .25, wr = Math.max(1.5, s * .08), k = Math.min(1, c[5] / c[6]);
+        ctx.lineWidth = wr; ctx.lineCap = 'butt';
+        ctx.beginPath(); ctx.arc(cx, cy, rr, 0, Math.PI * 2); ctx.strokeStyle = LOOK.fillEmpty; ctx.stroke();
+        if (k > 0) { ctx.beginPath(); ctx.arc(cx, cy, rr, -Math.PI / 2, -Math.PI / 2 + k * Math.PI * 2); ctx.strokeStyle = LOOK.energy; ctx.stroke(); }
+      }
       if (dir && !(c[3] && shape === 'octagon')) {
         const tip = s * .64, base = s * .46, w = .42;
         ctx.beginPath();
@@ -916,11 +922,11 @@ function paint() {
         ctx.lineTo(cx + Math.cos(face - w) * base, cy + Math.sin(face - w) * base);
         ctx.closePath(); ctx.fillStyle = c[3] ? LOOK.nose : LOOK.enemy; ctx.fill();
       }
-      // эмодзи — прямо на крипе, полупрозрачно: сквозь него видно запас
+      // эмодзи — внутри индикатора заполненности
       const say = SAY[c[11]];
       if (say && s >= LOOK.emojiFromZoom) {
-        ctx.globalAlpha = .5; ctx.font = Math.round(Math.max(9, s * .5)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#fff'; ctx.fillText(say[0], cx, cy + 1); ctx.globalAlpha = 1;
+        ctx.font = Math.round(Math.max(8, s * .3)) + 'px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fff'; ctx.fillText(say[0], cx, cy + 1);
       }
     }
     roomLabel(rn, ox, oy, s);
