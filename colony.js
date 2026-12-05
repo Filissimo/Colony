@@ -1,11 +1,11 @@
 /*@COLONY
 {
- "major": "22",
+ "major": "23",
  "fields": [
   {
    "g": "Рабочие",
    "id": "maxWorkers",
-   "l": "Сколько рабочих держать",
+   "l": "Рабочих на первом этапе (без носильщиков)",
    "h": "Больше этого числа спавн рабочих не делает.",
    "d": 6,
    "min": 1,
@@ -22,12 +22,39 @@
   },
   {
    "g": "Рабочие",
+   "id": "workerMinSets",
+   "l": "Комплектов в рабочем, минимум",
+   "h": "С носильщиками: если до нормы не хватает меньше — спавн ждёт, иначе делит недостающее поровну.",
+   "d": 3,
+   "min": 1,
+   "max": 16
+  },
+  {
+   "g": "Рабочие",
    "id": "workerMaxSets",
-   "l": "Наборов WORK+CARRY+MOVE в теле, максимум",
-   "h": "Один набор стоит 200 энергии.",
+   "l": "Комплектов WORK+CARRY+MOVE в рабочем, максимум",
+   "h": "Один комплект стоит 200 энергии.",
    "d": 5,
    "min": 1,
    "max": 16
+  },
+  {
+   "g": "Рабочие",
+   "id": "workBuildSets",
+   "l": "С носильщиками: комплектов рабочих, когда есть стройка",
+   "h": "Стройка дома или в дальних комнатах базы (режим резерва). Рабочие сверх нормы не исчезают — просто доживают.",
+   "d": 10,
+   "min": 0,
+   "max": 100
+  },
+  {
+   "g": "Рабочие",
+   "id": "workRepairSets",
+   "l": "С носильщиками: комплектов рабочих, когда только ремонт",
+   "h": "Если нечего ни строить, ни чинить — новых рабочих нет, оставшиеся улучшают контроллер.",
+   "d": 3,
+   "min": 0,
+   "max": 100
   },
   {
    "g": "Рабочие",
@@ -108,24 +135,6 @@
    "d": 2,
    "min": 1,
    "max": 3
-  },
-  {
-   "g": "Носильщики",
-   "id": "workersWithHaulers",
-   "l": "Рабочих, когда в комнате 2 контейнера",
-   "h": "Носильщики появляются при двух контейнерах. Рабочие тогда только строят, чинят и улучшают контроллер.",
-   "d": 3,
-   "min": 0,
-   "max": 30
-  },
-  {
-   "g": "Носильщики",
-   "id": "extraWorkerPct",
-   "l": "Лишний рабочий, если все контейнеры вместе заполнены больше, %",
-   "h": "Норма рабочих не меняется: просто делается один сверх неё.",
-   "d": 80,
-   "min": 1,
-   "max": 100
   },
   {
    "g": "Носильщики",
@@ -335,6 +344,15 @@
    "d": 80,
    "min": 1,
    "max": 10000
+  },
+  {
+   "g": "Исследователи",
+   "id": "researchers",
+   "l": "Исследователей",
+   "h": "Тело как у шахтёра. Появляются, когда есть контейнер у контроллера; стоят рядом с ним, берут из него энергию и только улучшают контроллер. Смена заранее, как у шахтёров. 0 — не делать.",
+   "d": 2,
+   "min": 0,
+   "max": 10
   }
  ],
  "say": {
@@ -418,7 +436,11 @@
   },
   {
    "t": "Два контейнера: носильщики",
-   "h": "<ul><li>Появляются, когда в комнате любые 2 контейнера. Тело — комплекты CARRY+MOVE по 100 энергии.</li><li><b>Норма считается в комплектах</b>, у каждой базы своя, начинается с {haulerNormMin}.</li><li><b>Спавн:</b> если до нормы не хватает меньше {haulerMinSets} комплектов — ждёт. Иначе делит недостающее поровну на носильщиков от {haulerMinSets} до {haulerMaxSets} комплектов (не хватает 7 — 4 и 3; 11 — 4, 4 и 3).</li><li><b>Работа:</b> берут энергию из самого полного контейнера, везут сначала в спавн и экстеншены, потом в самый пустой контейнер. Если носильщик везёт в контейнер, а спавн или экстеншены опустели, — разворачивается к ним. Каждый записывает, сколько везёт или заберёт, и остальные это учитывают.</li><li><b>Рост нормы +1 комплект:</b> хоть один контейнер у источника полнее {haulerUpPct}% и при этом самый пустой контейнер меньше {haulerEmptyPct}% — значит, довозить не успевают. Не раньше чем через {haulerUpWait} тиков после выхода нового носильщика. Отсчёт на уменьшение при этом сбрасывается.</li><li><b>Уменьшение −1 комплект:</b> все контейнеры у источников ниже {haulerDownPct}% — идёт отсчёт, через {haulerDownTicks} тиков норма уменьшается (не ниже {haulerNormMin}). В остальных случаях — зона покоя: отсчёт на паузе. Лишних никто не убивает: просто замена придёт меньше или не придёт.</li><li><b>Простой:</b> каждый носильщик, стоящий с ❓, добавляет 1 тик к отсчёту на уменьшение — тоже и у воров, и у дальнобойщиков.</li><li><b>Не ниже «есть минус один»:</b> норма опускается, только если она не меньше того, что есть сейчас. Если она уже на один ниже — ждём, пока кто-то умрёт, и отсчёт начинается заново.</li><li>Носильщик вернул энергию в тот же контейнер, откуда взял, — отсчёт на уменьшение продвигается на {samePenalty} тиков.</li><li><b>Рабочие при носильщиках:</b> их норма {workersWithHaulers}, они только строят, чинят и улучшают контроллер. Если во всех контейнерах вместе больше {extraWorkerPct}% — делается один рабочий сверх нормы. Если не осталось ни одного носильщика (вышедшего со спавна), рабочие снова наполняют спавн и экстеншены.</li></ul>"
+   "h": "<ul><li>Появляются, когда в комнате любые 2 контейнера. Тело — комплекты CARRY+MOVE по 100 энергии.</li><li><b>Норма считается в комплектах</b>, у каждой базы своя, начинается с {haulerNormMin}.</li><li><b>Спавн:</b> если до нормы не хватает меньше {haulerMinSets} комплектов — ждёт. Иначе делит недостающее поровну на носильщиков от {haulerMinSets} до {haulerMaxSets} комплектов (не хватает 7 — 4 и 3; 11 — 4, 4 и 3).</li><li><b>Работа:</b> берут энергию из самого полного контейнера, везут сначала в спавн и экстеншены, потом в самый пустой контейнер. Если носильщик везёт в контейнер, а спавн или экстеншены опустели, — разворачивается к ним. Каждый записывает, сколько везёт или заберёт, и остальные это учитывают.</li><li><b>Рост нормы +1 комплект:</b> хоть один контейнер у источника полнее {haulerUpPct}% и при этом самый пустой контейнер меньше {haulerEmptyPct}% — значит, довозить не успевают. Не раньше чем через {haulerUpWait} тиков после выхода нового носильщика. Отсчёт на уменьшение при этом сбрасывается.</li><li><b>Уменьшение −1 комплект:</b> все контейнеры у источников ниже {haulerDownPct}% — идёт отсчёт, через {haulerDownTicks} тиков норма уменьшается (не ниже {haulerNormMin}). В остальных случаях — зона покоя: отсчёт на паузе. Лишних никто не убивает: просто замена придёт меньше или не придёт.</li><li><b>Простой:</b> каждый носильщик, стоящий с ❓, добавляет 1 тик к отсчёту на уменьшение — тоже и у воров, и у дальнобойщиков.</li><li><b>Не ниже «есть минус один»:</b> норма опускается, только если она не меньше того, что есть сейчас. Если она уже на один ниже — ждём, пока кто-то умрёт, и отсчёт начинается заново.</li><li>Носильщик вернул энергию в тот же контейнер, откуда взял, — отсчёт на уменьшение продвигается на {samePenalty} тиков.</li><li><b>Рабочие при носильщиках</b> считаются в комплектах WORK+CARRY+MOVE: есть стройка (дома или в дальних комнатах базы) — {workBuildSets}, только ремонт — {workRepairSets}, иначе новых нет. Размер рабочего — от {workerMinSets} до {workerMaxSets} комплектов. Они строят, чинят, а без дела улучшают контроллер. Если не осталось ни одного носильщика, рабочие снова наполняют спавн и экстеншены.</li></ul>"
+  },
+  {
+   "t": "Исследователи",
+   "h": "<ul><li>Появляются, когда построен контейнер у контроллера (и в комнате есть носильщики). Их {researchers}, тело как у шахтёра.</li><li>Стоят вплотную к контейнеру контроллера, берут из него энергию и только улучшают контроллер. Энергии нет — ждут (⏳).</li><li>Смена заранее, как у шахтёров: спавн + дорога. Спавн бронируется под смену.</li></ul>"
   },
   {
    "t": "Подбор брошенной энергии",
@@ -434,7 +456,7 @@
   },
   {
    "t": "Очередь спавна",
-   "h": "<ol style=\"margin:8px 0;padding-left:20px\"><li>Не осталось ни рабочих, ни носильщиков — сразу маленький рабочий из того, что есть.</li><li>Шахтёры (с заранней сменой).</li><li>Носильщики до нормы.</li><li>Рабочие до нормы.</li><li>Дальние комнаты: клеймер, шахтёры, дальнобойщики или воры.</li></ol>"
+   "h": "<ol style=\"margin:8px 0;padding-left:20px\"><li>Не осталось ни рабочих, ни носильщиков — сразу маленький рабочий из того, что есть.</li><li>Шахтёры (с заранней сменой).</li><li>Носильщики до нормы.</li><li>Исследователи (с заранней сменой).</li><li>Рабочие до нормы.</li><li>Дальние комнаты: клеймер, шахтёры, дальнобойщики или воры.</li></ol>"
   },
   {
    "t": "Общее",
@@ -470,7 +492,7 @@ module.exports.loop = function () {
   const crowd = {}; // сколько рабочих работает на одну цель
   const ri = {};    // дальние комнаты: кто туда работает
   const remoteInfo = rn => ri[rn] || (ri[rn] = { thieves: 0, thievesOut: 0, thievesIdle: 0, claimers: [], miners: {}, lsets: 0, lhaulers: 0, lhaulersOut: 0, lhaulersIdle: 0 });
-  const baseInfo = home => info[home] || (info[home] = { workers: 0, haulers: 0, haulersOut: 0, haulerSets: 0, haulersIdle: 0, miners: {} });
+  const baseInfo = home => info[home] || (info[home] = { workers: 0, workerSets: 0, researchers: [], haulers: 0, haulersOut: 0, haulerSets: 0, haulersIdle: 0, miners: {} });
   for (const name in Game.creeps) {
     const c = Game.creeps[name];
     const m = c.memory;
@@ -478,6 +500,7 @@ module.exports.loop = function () {
     const b = baseInfo(m.home);
     if (m.role === 'worker') {
       b.workers++;
+      b.workerSets += c.body.filter(p => p.type === WORK).length; // комплект = WORK + CARRY + MOVE
       if (m.src && !m.full) srcLoad[m.src] = (srcLoad[m.src] || 0) + 1;
       if (m.take && typeof m.take === 'object') res.take[m.take.id] = (res.take[m.take.id] || 0) + m.take.a;
       if (m.full && m.tid && m.task !== 'fill') crowd[m.tid] = (crowd[m.tid] || 0) + 1;
@@ -492,6 +515,8 @@ module.exports.loop = function () {
       const ttl = c.spawning ? CREEP_LIFE_TIME : c.ticksToLive;
       if (m.troom) { const x = remoteInfo(m.troom); (x.miners[m.sid] = x.miners[m.sid] || []).push(ttl); }
       else (b.miners[m.cid] = b.miners[m.cid] || []).push(ttl);
+    } else if (m.role === 'researcher') {
+      b.researchers.push(c.spawning ? CREEP_LIFE_TIME : c.ticksToLive);
     } else if (m.role === 'thief') {
       const x = remoteInfo(m.troom); x.thieves++; if (!c.spawning) x.thievesOut++;
       if (!c.spawning && m.s === 'idle') x.thievesIdle++;
@@ -529,6 +554,7 @@ module.exports.loop = function () {
     else if (role === 'hauler') { if (!runLoot(c, loot)) runHauler(c, res); }
     else if (role === 'thief') { if (!runLoot(c, loot)) runThief(c, loot, srcLoad); }
     else if (role === 'claimer') runClaimer(c);
+    else if (role === 'researcher') runResearcher(c, loot);
     else if (role === 'lhauler') { if (!runLoot(c, loot)) runLHauler(c, res); }
   }
 
@@ -607,7 +633,14 @@ function runBase(room, spawns, b, ri) {
     if (due <= 0) { make(mBody, 'm', { role: 'miner', cid: c.id, sid: src.id }); return; }
     reserve = Math.min(reserve, due);
   }
-  const fits = body => body.length * CREEP_SPAWN_TIME < reserve; // успеет отспавниться до смены шахтёра
+  // Исследователи (улучшают контроллер) — когда есть контейнер у контроллера; смена заранее, как у шахтёров
+  let rDue = Infinity;
+  if (haulerStage && cc.ctl && CFG.researchers > 0) {
+    const lead = mBody.length * CREEP_SPAWN_TIME + travelTicks(mem, spawn, cc.ctl, mBody);
+    const ttls = b.researchers.slice().sort((x, y) => y - x).slice(0, CFG.researchers);
+    rDue = ttls.length < CFG.researchers ? 0 : ttls[ttls.length - 1] - lead;
+  }
+  const fits = body => body.length * CREEP_SPAWN_TIME < Math.min(reserve, rDue > 0 ? rDue : Infinity); // успеет до смены
 
   // 3. Носильщики: норма в комплектах; не хватает меньше минимума — ждём, иначе делим недостающее поровну
   if (haulerStage) {
@@ -623,18 +656,31 @@ function runBase(room, spawns, b, ri) {
     }
   }
 
+  // 3б. Исследователи
+  if (rDue <= 0) { make(mBody, 'r', { role: 'researcher' }); return; }
+
   // 4. Рабочие
-  let norm = haulerStage ? CFG.workersWithHaulers : CFG.maxWorkers;
-  if (cc.all.length) {
-    let have = 0, cap = 0;
-    for (const c of cc.all) { have += c.store[RESOURCE_ENERGY]; cap += c.store.getCapacity(RESOURCE_ENERGY); }
-    if (cap && have / cap * 100 > CFG.extraWorkerPct) norm++; // один лишний, помочь потратить
-  }
-  if (b.workers < norm) {
-    const small = b.workers <= CFG.smallUntil;
-    const body = workerBody(small ? room.energyAvailable : room.energyCapacityAvailable);
-    if (body && fits(body)) make(body, 'w', { role: 'worker' });
-    return;
+  if (!haulerStage) {
+    // Первый этап: рабочие делают всё сами, держим до maxWorkers
+    if (b.workers < CFG.maxWorkers) {
+      const small = b.workers <= CFG.smallUntil;
+      const body = workerBody(small ? room.energyAvailable : room.energyCapacityAvailable);
+      if (body && fits(body)) make(body, 'w', { role: 'worker' });
+      return;
+    }
+  } else {
+    // С носильщиками: норма в комплектах — по нужде. Есть стройка — 10, только ремонт — 3, иначе 0
+    if (Game.time % 10 === 0 || mem.wNeed === undefined) mem.wNeed = workNeed(room, num);
+    const missing = mem.wNeed - b.workerSets;
+    if (missing >= CFG.workerMinSets) {
+      const k = Math.ceil(missing / CFG.workerMaxSets);
+      const sets = Math.min(CFG.workerMaxSets, Math.max(CFG.workerMinSets, Math.ceil(missing / k)), Math.floor(room.energyCapacityAvailable / 200));
+      if (sets >= 1) {
+        const body = workerSetsBody(sets);
+        if (fits(body)) make(body, 'w', { role: 'worker' });
+        return;
+      }
+    }
   }
 
   // 5. Дальние комнаты — когда база укомплектована
@@ -670,6 +716,48 @@ function workerBody(energy) {
   const body = [];
   for (let i = 0; i < n; i++) body.push(WORK, CARRY, MOVE);
   return body;
+}
+
+function workerSetsBody(n) {
+  const body = [];
+  for (let i = 0; i < n; i++) body.push(WORK, CARRY, MOVE);
+  return body;
+}
+
+// Сколько комплектов рабочих нужно базе: стройка (дома или в её дальних комнатах) — одно, только ремонт — другое
+function workNeed(room, num) {
+  const rooms = [room];
+  for (const rn in remotePlans()) {
+    const p = remotePlans()[rn];
+    if (p.base === num && remoteMem(rn).mode === 2 && Game.rooms[rn]) rooms.push(Game.rooms[rn]);
+  }
+  if (rooms.some(r => r.find(FIND_MY_CONSTRUCTION_SITES).length)) return CFG.workBuildSets;
+  const needsRepair = r => r.find(FIND_STRUCTURES, { filter: s =>
+    s.hits < s.hitsMax * CFG.repairPercent / 100 &&
+    s.structureType !== STRUCTURE_WALL && s.structureType !== STRUCTURE_RAMPART &&
+    (s.my || s.structureType === STRUCTURE_ROAD || (s.structureType === STRUCTURE_CONTAINER && r === room)) && roadUsed(s) }).length > 0;
+  if (rooms.some(needsRepair)) return CFG.workRepairSets;
+  return 0;
+}
+
+// Исследователь: стоит у контейнера контроллера, берёт из него энергию и улучшает контроллер
+function runResearcher(c, loot) {
+  const m = c.memory, room = Game.rooms[m.home] || c.room, cont = roomContainers(room).ctl, ctrl = room.controller;
+  if (!cont || !ctrl) { say(c, 'idle'); return; }
+  if (!m.spot) {
+    const taken = new Set(Object.values(Game.creeps).filter(o => o.memory.role === 'researcher' && o.name !== c.name && o.memory.spot).map(o => o.memory.spot[0] * 50 + o.memory.spot[1]));
+    for (let dx = -1; dx <= 1 && !m.spot; dx++) for (let dy = -1; dy <= 1 && !m.spot; dy++) {
+      const x = cont.pos.x + dx, y = cont.pos.y + dy;
+      if (ctrl.pos.getRangeTo(x, y) <= 3 && walkable(room, x, y) && !taken.has(x * 50 + y)) m.spot = [x, y];
+    }
+  }
+  const at = m.spot ? new RoomPosition(m.spot[0], m.spot[1], room.name) : cont.pos;
+  if (m.spot ? !c.pos.isEqualTo(at) : !c.pos.isNearTo(cont)) { c.moveTo(at, { reusePath: 20 }); say(c, 'upgrade'); return; }
+  grabNear(c, loot);
+  const work = c.getActiveBodyparts(WORK);
+  if (c.store[RESOURCE_ENERGY] < work * 2 && cont.store[RESOURCE_ENERGY] > 0) c.withdraw(cont, RESOURCE_ENERGY);
+  if (c.store[RESOURCE_ENERGY] > 0) { if (c.upgradeController(ctrl) === OK) m.wk = true; say(c, 'upgrade'); }
+  else say(c, 'wait');
 }
 
 function haulerBody(n) {
@@ -1634,6 +1722,10 @@ function runLHauler(c, res) {
   say(c, 'take');
 }
 
+function homeHasWork(home) {
+  return home.find(FIND_MY_CONSTRUCTION_SITES).length > 0;
+}
+
 // Нужна ли в дальней комнате работа для рабочего: стройка или ремонт дорог
 function remoteWork(room) {
   return room.find(FIND_MY_CONSTRUCTION_SITES)[0] ||
@@ -1648,7 +1740,7 @@ function assignRemoteWorkers() {
     const home = baseRoomOf(plan.base);
     if (!home) continue;
     const ws = Object.values(Game.creeps).filter(c => c.memory.role === 'worker' && c.memory.home === home.name && !c.spawning);
-    if (ws.some(c => c.memory.remote === rn) || ws.length < 2) continue; // одного оставляем дома
+    if (ws.some(c => c.memory.remote === rn) || (ws.length < 2 && room && homeHasWork(home))) continue; // если дома есть работа — одного оставляем
     const w = ws.find(c => !c.memory.remote);
     if (w) { w.memory.remote = rn; w.memory.task = null; w.memory.take = null; w.memory.src = null; }
   }
