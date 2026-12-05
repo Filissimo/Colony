@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "43",
+ "major": "44",
  "fields": [
   {
    "g": "Рабочие",
@@ -236,6 +236,15 @@
    "max": 1000
   },
   {
+   "g": "Карта и сводка",
+   "id": "mapNear",
+   "l": "Рельеф на карте вокруг, комнат",
+   "h": "Сколько комнат во все стороны от крайних видимых показывать на карте сайта (рельеф и источники). Больше — дольше грузится в первый раз.",
+   "d": 4,
+   "min": 1,
+   "max": 8
+  },
+  {
    "g": "Подбор энергии",
    "id": "lootRange",
    "l": "Идти за энергией, если до неё не больше, шагов",
@@ -419,7 +428,7 @@
   ],
   "claim": [
    "🚩",
-   "Клеймер держит резерв контроллера"
+   "Клеймер держит резерв или захватывает контроллер"
   ],
   "idle": [
    "❓",
@@ -462,6 +471,10 @@
   {
    "t": "Колонии",
    "h": "<p>Нажми на название комнаты на карте — меню: «Колония» и с какой базы, или «Забросить». Колонии одной базы идут по очереди назначения.</p><ul><li><b>Разведчик</b> — одна часть MOVE, один на базу. Идёт в следующую неразведанную колонию, становится в стороне. Нет врагов — колония 1 уровня; есть — комната краснеет.</li><li>Разведчик идёт дальше, когда в колонию 1 уровня курьеры довезли первую энергию, или когда в колонию 2 уровня пришли шахтёры (они тоже видят комнату). Когда разведывать нечего — перепроверяет красные комнаты.</li><li><b>1 уровень — курьеры</b> (тело как у рабочего, минимум {thiefMin}): копают там и везут в ближайший по пути контейнер базы. Число саморегулируется: остаток энергии источника ÷ тиков до восстановления больше {thiefUpRate} — +1 курьер (не раньше {thiefUpWait} тиков после выхода нового); у всех источников меньше {thiefDownRate} — через {thiefDownTicks} тиков −1. Дорог там нет.</li><li>Если все места у источника заняты, курьер ждёт с ❓ не ближе 3 клеток от источника и не на дороге — чтобы полный курьер мог выйти. Как простаивающий, добавляет тик к отсчёту на уменьшение.</li><li><b>2 уровень — стройка.</b> Только одна колония базы за раз, когда вместимость базы позволяет клеймера (650) и прошлая стройка уже везёт энергию дальнобойщиками. Шахтёры: к источнику без контейнера — один, он ставит и строит контейнер; с контейнером — сколько мест, до {minersPerSource}. Клеймер (CLAIM+MOVE) держит резерв, смена заранее: спавн + дорога + {claimLead} тиков. Оставшиеся курьеры помогают строить.</li><li><b>3 уровень</b> — у всех источников контейнеры и клеймер резервирует. <b>Дальнобойщики</b> берут только из контейнеров колонии и везут в ближайший контейнер базы. Норма в комплектах: {lhaulerStartSets} на контейнер; +1, если контейнер там полнее {lhaulerUpPct}% (и не все контейнеры базы полны), не раньше {lhaulerUpWait} тиков после нового; −1, если все там ниже {lhaulerDownPct}% {lhaulerDownTicks} тиков.</li><li><b>Красная</b> — разведчик видел врага (любой чужой крип). Туда никого не шлют, пока в меню не нажать «Разрешить курьеров» — тогда оранжевая, только 1 уровень. «Развивать дальше» убирает предупреждения — обычная жёлтая колония.</li><li><b>Забросить:</b> курьеры становятся рабочими базы, дальнобойщики — носильщиками, шахтёры и клеймер идут на переработку в спавн.</li><li><b>Туннели в колонии</b> — только с одобрения. Если у источника с контейнером мест меньше {minersPerSource} и рядом есть стена, в меню комнаты на карте появляется «Построить туннель (45 000)». Строит рабочий базы на выезде из энергии тамошних контейнеров; достроят — к источнику пойдёт ещё шахтёр. «Остановить стройку» ставит недостроенный туннель на паузу — вложенное не теряется, можно продолжить. «Убрать туннель»: готовый перестают чинить — снести его в чужой комнате игра не даёт, он рассыплется сам.</li><li><b>Смена профессии</b> (раз в 10 тиков, внутри одной базы): рабочий ↔ курьер, носильщик ↔ дальнобойщик — тела одинаковые. Лишний — если его отряд выше нормы и после его ухода не станет ниже неё (рабочие лишние все, когда у базы нет стройки и ремонта). Где нехватка — туда переходит ближайший по пути лишний, и спавнить не нужно. Лишний курьер без вакансий становится рабочим, лишний дальнобойщик — носильщиком. Один и тот же крип меняет работу не чаще раза в 50 тиков.</li><li><b>Дороги</b> в колонии строятся по обычным правилам тепла, когда стоят контейнеры. Если там стройка или дороги слабее {repairPercent}% — туда уезжает один рабочий базы (если их хотя бы двое).</li><li>Спавн для колоний — только когда база укомплектована (шахтёры, носильщики, исследователи, рабочие).</li></ul>"
+  },
+  {
+   "t": "Новая база",
+   "h": "<p>В меню любой комнаты без базы — «Основать базу»: крипы едут с базы, выбранной в том же меню. Потом нажми на карте клетку, где встанет спавн.</p><ul><li><b>Разведка.</b> Разведчик базы проходит все комнаты пути и саму комнату. Враги в любой из них (их видит любой наш крип) — комната краснеет; в её меню: «Всё равно основать базу» или «Снять слежку» (отменяет основание).</li><li><b>Клеймер</b> (CLAIM+MOVE) выходит, когда путь чист или одобрен, уровень GCL позволяет ещё одну комнату и вместимость базы — 650. Разведчик идёт на комнату впереди него. Вышедший клеймер идёт до конца, даже если появились враги. Погиб, не заклеймив, — нового не шлют, пока в меню не нажать «Попробовать снова».</li><li><b>Спавн.</b> После захвата на выбранной клетке ставится стройплощадка спавна. Строители — тело рабочего — копают в новой комнате и строят; их число считается так же, как курьеров (минимум {thiefMin}, по скорости, нужной источникам). Сначала их берут из лишних рабочих и курьеров базы, потом спавнят.</li><li>Спавн построен — строители становятся рабочими новой базы, и дальше она развивается как обычная.</li></ul>"
   },
   {
    "t": "Статистика источников",
@@ -594,6 +607,7 @@ module.exports.loop = function () {
     (bases[s.room.name] = bases[s.room.name] || []).push(s);
   }
   updateColonies(ri);
+  updateFounds();
   updateRemotes(ri);
   if (Game.time % 10 === 0) assignRemoteWorkers();
   for (const roomName in bases) runBase(Game.rooms[roomName], bases[roomName], baseInfo(roomName), ri);
@@ -608,13 +622,15 @@ module.exports.loop = function () {
     if (c.spawning) continue;
     trackStep(c);
     if (c.memory.troom && c.memory.role !== 'scout' && !planned(c.memory.troom) && leaveColony(c)) continue;
+    if (c.memory.found && !foundPlan(c.memory.found) && leaveFound(c)) continue;
     const role = c.memory.role;
     if (role === 'worker') { if (!(c.memory.remote && runRemoteWorker(c)) && !runLoot(c, loot)) runWorker(c, srcLoad, baseInfo(c.memory.home), res, crowd); }
     else if (role === 'miner') { if (c.memory.troom) runRemoteMiner(c, loot, srcLoad); else runMiner(c, loot); }
     else if (role === 'hauler') { if (!runLoot(c, loot)) runHauler(c, res); }
     else if (role === 'courier') { if (!runLoot(c, loot)) runThief(c, loot, srcLoad); }
     else if (role === 'scout') runScout(c, ri);
-    else if (role === 'claimer') runClaimer(c);
+    else if (role === 'claimer') { if (c.memory.found) runFounder(c); else runClaimer(c); }
+    else if (role === 'pioneer') { if (!runLoot(c, loot)) runPioneer(c, srcLoad); }
     else if (role === 'researcher') runResearcher(c, loot);
     else if (role === 'lhauler') { if (!runLoot(c, loot)) runLHauler(c, res); }
   }
@@ -1694,7 +1710,11 @@ function travelTo(c, rn, range) {
 // Этап в памяти (rm.stage): нет — ещё не разведана; 'red' — разведчик видел врага;
 // 1 — курьеры; 2 — стройка (шахтёры ставят контейнеры, клеймер); 3 — контейнеры и резерв, возят дальнобойщики.
 // Оранжевая — rm.redT есть, но игрок разрешил курьеров (plan.okCour === rm.redT): только 1 уровень.
-function planned(rn) { const p = remotePlans()[rn]; return p && p.mode ? p : null; }
+function planned(rn) {
+  const p = remotePlans()[rn], r = Game.rooms[rn];
+  if (r && r.controller && r.controller.my) return null; // уже наша комната (новая база)
+  return p && p.mode ? p : null;
+}
 function colonyList(num) {
   return Object.keys(remotePlans()).filter(rn => { const p = planned(rn); return p && p.base === num; })
     .sort((a, b) => ((remotePlans()[a].ord || 0) - (remotePlans()[b].ord || 0)) || (a < b ? -1 : 1));
@@ -1758,6 +1778,123 @@ function activeSites(room) {
   return room.find(FIND_MY_CONSTRUCTION_SITES).filter(s => !ps.includes(s.pos.x + ',' + s.pos.y));
 }
 
+// ---------- Новая база: разведка пути, клеймер, строители спавна ----------
+// План (CFG.newBases[T]): { base, x, y — клетка спавна, ok: { комната: redT — «всё равно основать» }, retry: failT }
+// Память (Memory.founds[T]): route — комнаты пути (с T), stage: scout | red | gcl | cap | ready | claim | fail | build | done
+function foundPlan(T) { const p = (CFG.newBases || {})[T]; return p && p.base ? p : null; }
+function foundList(num) { return Object.keys(CFG.newBases || {}).filter(T => { const p = foundPlan(T); return p && p.base === num; }); }
+function foundMem(T) { if (!Memory.founds) Memory.founds = {}; return Memory.founds[T] || (Memory.founds[T] = {}); }
+function watchMem(rn) { if (!Memory.watch) Memory.watch = {}; return Memory.watch[rn] || (Memory.watch[rn] = {}); }
+function updateFounds() {
+  if (Memory.founds) for (const T in Memory.founds) if (!foundPlan(T)) delete Memory.founds[T];
+  const routes = new Set();
+  for (const T of Object.keys(CFG.newBases || {})) {
+    const plan = foundPlan(T); if (!plan) continue;
+    const fm = foundMem(T), home = baseRoomOf(plan.base);
+    const room = Game.rooms[T], mine = room && room.controller && room.controller.my;
+    if (mine && room.find(FIND_MY_SPAWNS).length) {
+      // Спавн построен: строители становятся рабочими новой базы
+      if (fm.stage !== 'done') for (const c of Object.values(Game.creeps)) if (c.memory.found === T) {
+        const m = c.memory; delete m.found;
+        if (m.role === 'pioneer') { m.role = 'worker'; m.home = T; m.task = null; m.src = null; }
+        else if (m.role === 'claimer') c.suicide(); // своё сделал
+        else m.home = T;
+      }
+      fm.stage = 'done'; continue;
+    }
+    if (!home) continue;
+    if (!fm.route) { const r = Game.map.findRoute(home.name, T); fm.route = r === ERR_NO_PATH || !Array.isArray(r) ? [T] : r.map(x => x.room); }
+    for (const rn of fm.route) routes.add(rn);
+    // Враги в комнатах пути — видит любой наш крип
+    for (const rn of fm.route) {
+      const vr = Game.rooms[rn]; if (!vr) continue;
+      const w = watchMem(rn), hs = vr.find(FIND_HOSTILE_CREEPS);
+      w.checkT = Game.time;
+      if (hs.length) { w.hostile = { t: Game.time, list: hs.slice(0, 8).map(h => [h.pos.x, h.pos.y, h.owner.username, bodyStr(h)]) }; if (!w.redT) w.redT = Game.time; }
+    }
+    if (mine) {
+      // Захвачено: стройплощадка спавна на выбранной клетке; число строителей — как у курьеров
+      fm.stage = 'build';
+      if (!room.find(FIND_MY_CONSTRUCTION_SITES, { filter: s => s.structureType === STRUCTURE_SPAWN }).length) {
+        const r = room.createConstructionSite(plan.x, plan.y, STRUCTURE_SPAWN);
+        fm.siteErr = r === OK ? 0 : r;
+      }
+      pioneerNorm(room, fm);
+      continue;
+    }
+    const cl = fm.claimer && Game.creeps[fm.claimer];
+    if (cl) { fm.stage = 'claim'; continue; }
+    if (fm.claimer) { fm.claimer = null; fm.failT = Game.time; } // клеймер погиб, не заклеймив
+    if (fm.failT && plan.retry !== fm.failT) { fm.stage = 'fail'; continue; }
+    fm.failT = null;
+    const approved = rn => { const w = watchMem(rn); return !w.redT || (plan.ok && plan.ok[rn] === w.redT); };
+    if (fm.route.some(rn => !watchMem(rn).checkT)) fm.stage = 'scout';
+    else if (!fm.route.every(approved)) fm.stage = 'red';
+    else if (Object.values(Game.rooms).filter(r => r.controller && r.controller.my).length >= Game.gcl.level) fm.stage = 'gcl';
+    else if (home.energyCapacityAvailable < bodyCost(CLAIM_BODY)) fm.stage = 'cap';
+    else fm.stage = 'ready';
+  }
+  if (Memory.watch) for (const rn in Memory.watch) if (!routes.has(rn)) delete Memory.watch[rn];
+}
+// Норма строителей — по той же методике, что курьеры
+function pioneerNorm(room, fm) {
+  if (fm.pn === undefined || fm.pn < CFG.thiefMin) fm.pn = CFG.thiefMin;
+  const ps = Object.values(Game.creeps).filter(c => c.memory.role === 'pioneer' && c.memory.found === room.name);
+  const out = ps.filter(c => !c.spawning).length, idle = ps.filter(c => !c.spawning && c.memory.s === 'idle').length;
+  const rates = room.find(FIND_SOURCES).map(s => s.energy === 0 ? 0 : (s.ticksToRegeneration ? s.energy / s.ticksToRegeneration : Infinity));
+  if (rates.some(r => r > CFG.thiefUpRate)) {
+    fm.pDown = 0;
+    if (ps.length === out && ps.length >= fm.pn && Game.time - (fm.pLast || 0) >= CFG.thiefUpWait) fm.pn++;
+  } else {
+    if (rates.length && rates.every(r => r < CFG.thiefDownRate)) fm.pDown = (fm.pDown || 0) + 1;
+    fm.pDown = (fm.pDown || 0) + idle;
+    if (fm.pDown >= CFG.thiefDownTicks) { if (fm.pn > CFG.thiefMin && fm.pn - 1 >= ps.length - CFG.normDownGap) fm.pn--; fm.pDown = 0; }
+  }
+}
+// Клеймер новой базы: идёт до конца, даже если появились враги
+function runFounder(c) {
+  const T = c.memory.found, room = Game.rooms[T];
+  if (c.room.name !== T || !c.room.controller) { c.moveTo(new RoomPosition(25, 25, T), { reusePath: 50, range: 20 }); say(c, 'travel'); return; }
+  const ctl = c.room.controller;
+  if (!c.pos.isNearTo(ctl)) { c.moveTo(ctl, { reusePath: 20 }); say(c, 'travel'); return; }
+  if (c.claimController(ctl) === OK) c.memory.wk = true;
+  say(c, 'claim');
+}
+// Строитель спавна: копает в новой комнате и строит спавн; без стройки — улучшает контроллер
+function runPioneer(c, srcLoad) {
+  const m = c.memory, T = m.found;
+  if (!m.out) { m.out = Game.time; foundMem(T).pLast = Game.time; }
+  if (c.room.name !== T || c.pos.x < 1 || c.pos.y < 1 || c.pos.x > 48 || c.pos.y > 48) { c.moveTo(new RoomPosition(25, 25, T), { reusePath: 50, range: 20 }); say(c, 'travel'); return; }
+  const energy = c.store[RESOURCE_ENERGY];
+  if (m.full && energy === 0) m.full = false;
+  else if (!m.full && c.store.getFreeCapacity() === 0) m.full = true;
+  if (m.full) {
+    const site = c.room.find(FIND_MY_CONSTRUCTION_SITES, { filter: s => s.structureType === STRUCTURE_SPAWN })[0];
+    const t = site || c.room.controller;
+    const r = site ? c.build(t) : c.upgradeController(t);
+    if (r === ERR_NOT_IN_RANGE) c.moveTo(t, { reusePath: 20, range: 3 }); else if (r === OK) m.wk = true;
+    say(c, site ? 'build' : 'upgrade'); return;
+  }
+  let src = m.src && Game.getObjectById(m.src);
+  if (!src || (src.energy === 0 && !c.pos.isNearTo(src))) {
+    let best = null, bestLoad = Infinity;
+    for (const s of c.room.find(FIND_SOURCES)) { const load = (srcLoad[s.id] || 0) - (m.src === s.id ? 1 : 0); if (s.energy > 0 && load < bestLoad) { best = s; bestLoad = load; } }
+    if (best) { m.src = best.id; srcLoad[best.id] = (srcLoad[best.id] || 0) + 1; src = best; }
+  }
+  if (!src) { if (energy > 0) m.full = true; say(c, 'idle'); return; }
+  if (!c.pos.isNearTo(src) && freeSpots(src) === 0) { waitAway(c, src); return; }
+  const r = c.harvest(src);
+  if (r === OK) m.wk = true; else if (r === ERR_NOT_IN_RANGE) c.moveTo(src, { reusePath: 20 });
+  say(c, 'harvest');
+}
+// План новой базы отменён: строитель — снова рабочий своей базы, клеймер — на переработку
+function leaveFound(c) {
+  const m = c.memory; delete m.found;
+  if (m.role === 'pioneer') { m.role = 'worker'; m.task = null; m.src = null; return false; }
+  if (m.role === 'claimer') { recycle(c); return true; }
+  return false;
+}
+
 let _me = null;
 function myName() {
   if (_me) return _me;
@@ -1766,7 +1903,8 @@ function myName() {
 }
 // Разведчик нужен, если есть неразведанные или красные комнаты
 function needScout(num) {
-  return colonyList(num).some(rn => { const s = remoteMem(rn).stage; return s === undefined || s === 'red'; });
+  return colonyList(num).some(rn => { const s = remoteMem(rn).stage; return s === undefined || s === 'red'; }) ||
+    foundList(num).some(T => { const fm = foundMem(T); return fm.stage !== 'build' && fm.stage !== 'done'; });
 }
 // Разведчик видит комнату: первый раз решает этап; врагов запоминает всегда
 function scoutObserve(room) {
@@ -1785,19 +1923,31 @@ function scoutHold(rn, ri) {
   const rm = remoteMem(rn);
   return (rm.stage === 1 && !rm.firstThief) || (rm.stage === 2 && !(ri[rn] && ri[rn].minersHere));
 }
-function nextScoutRoom(list, cur) {
+function nextScoutRoom(list, cur, num) {
   const fresh = list.find(rn => remoteMem(rn).stage === undefined);
   if (fresh) return fresh;
+  // Новые базы: сначала неразведанные комнаты пути, потом — вперёд клеймера, потом обход
+  const founds = num ? foundList(num).filter(T => { const s = foundMem(T).stage; return s !== 'build' && s !== 'done'; }) : [];
+  for (const T of founds) { const r = (foundMem(T).route || []).find(rn => !watchMem(rn).checkT); if (r) return r; }
+  for (const T of founds) {
+    const fm = foundMem(T), cl = fm.claimer && Game.creeps[fm.claimer];
+    if (cl && !cl.spawning) { const rt = fm.route || [], i = rt.indexOf(cl.room.name); return rt[Math.min(rt.length - 1, i + 1)] || T; }
+  }
   const reds = list.filter(rn => remoteMem(rn).stage === 'red').sort((a, b) => (remoteMem(a).checkT || 0) - (remoteMem(b).checkT || 0));
-  return reds[0] || cur;
+  if (reds[0]) return reds[0];
+  const watch = [...new Set([].concat(...founds.map(T => foundMem(T).route || [])))].sort((a, b) => (watchMem(a).checkT || 0) - (watchMem(b).checkT || 0));
+  return watch[0] || cur;
 }
 function runScout(c, ri) {
-  const m = c.memory, list = colonyList(m.num);
-  if (!list.length) { recycle(c); return; }
-  let t = list.includes(m.troom) ? m.troom : null;
+  const m = c.memory, list = colonyList(m.num), fl = foundList(m.num);
+  if (!list.length && !fl.length) { recycle(c); return; }
+  const known = rn => list.includes(rn) || fl.some(T => (foundMem(T).route || []).includes(rn));
+  let t = known(m.troom) ? m.troom : null;
   const inside = c.pos.x > 1 && c.pos.y > 1 && c.pos.x < 48 && c.pos.y < 48;
-  if (t && c.room.name === t && inside) scoutObserve(c.room);
-  if (!t || (c.room.name === t && inside && !scoutHold(t, ri))) { t = nextScoutRoom(list, t); m.troom = t; }
+  if (t && c.room.name === t && inside && list.includes(t)) scoutObserve(c.room);
+  const hold = t && list.includes(t) && scoutHold(t, ri);
+  const escort = fl.some(T => { const cl = foundMem(T).claimer && Game.creeps[foundMem(T).claimer]; return cl && !cl.spawning; });
+  if (!t || escort || (c.room.name === t && inside && !hold)) { t = nextScoutRoom(list, t, m.num); m.troom = t; }
   if (!t) { say(c, 'idle'); return; }
   if (c.room.name !== t || !inside) { c.moveTo(new RoomPosition(25, 25, t), { reusePath: 50, range: 20 }); say(c, 'travel'); return; }
   // Встаёт в стороне: не у источников, не у контроллера, не на постройках и не у края
@@ -1854,6 +2004,10 @@ function rebalance() {
       if (rm.mode === 1) add('c:' + rn, mine.filter(c => c.memory.role === 'courier' && c.memory.troom === rn), rm.tn || CFG.thiefMin, one);
       if (rm.mode === 2 && rm.hs) add('l:' + rn, mine.filter(c => c.memory.role === 'lhauler' && c.memory.troom === rn), rm.hs, cSets);
     }
+    for (const T of foundList(num)) {
+      const fm = foundMem(T);
+      if (fm.stage === 'build') add('p:' + T, mine.filter(c => c.memory.role === 'pioneer' && c.memory.found === T), fm.pn || CFG.thiefMin, one);
+    }
     if (roomContainers(home).all.length >= 2) {
       add('h', mine.filter(c => c.memory.role === 'hauler'), hm.hSets || CFG.haulerNormMin, cSets);
       add('w', mine.filter(c => c.memory.role === 'worker' && !c.memory.remote), hm.wNeed || 0, wSets);
@@ -1861,6 +2015,7 @@ function rebalance() {
     const spare = key => { const q = squads[key]; return q ? q.list.filter(c => free(c) && q.have - q.unit(c) >= q.need) : []; };
     const goal = key => {
       if (key === 'h' || key === 'w') return sp.pos;
+      if (key[0] === 'p') { const f = foundPlan(key.slice(2)); return new RoomPosition(f ? f.x : 25, f ? f.y : 25, key.slice(2)); }
       const rm = remoteMem(key.slice(2)), s0 = rm.sources && rm.sources[0];
       return new RoomPosition(s0 ? s0.x : 25, s0 ? s0.y : 25, key.slice(2));
     };
@@ -1878,11 +2033,12 @@ function rebalance() {
       m.moved = Game.time; m.task = null; m.tid = null; m.give = null; m.chain = null; m.take = null; m.src = null; m.drop = null;
       if (to === 'w') { m.role = 'worker'; delete m.troom; }
       else if (to === 'h') { m.role = 'hauler'; delete m.troom; }
-      else { m.role = to[0] === 'c' ? 'courier' : 'lhauler'; m.troom = to.slice(2); delete m.remote; }
+      else if (to[0] === 'p') { m.role = 'pioneer'; m.found = to.slice(2); delete m.troom; delete m.remote; }
+      else { m.role = to[0] === 'c' ? 'courier' : 'lhauler'; m.troom = to.slice(2); delete m.remote; delete m.found; }
       if (q1) { q1.list.push(c); q1.have += q1.unit(c); }
     };
     // Нехватка курьеров — из лишних курьеров других колоний или лишних рабочих; дальнобойщиков — из дальнобойщиков или носильщиков; носильщиков — из дальнобойщиков
-    const donors = { c: k => Object.keys(squads).filter(x => x[0] === 'c' && x !== k).concat(['w']), l: k => Object.keys(squads).filter(x => x[0] === 'l' && x !== k).concat(['h']), h: () => Object.keys(squads).filter(x => x[0] === 'l') };
+    const donors = { p: () => Object.keys(squads).filter(x => x[0] === 'c').concat(['w']), c: k => Object.keys(squads).filter(x => x[0] === 'c' && x !== k).concat(['w']), l: k => Object.keys(squads).filter(x => x[0] === 'l' && x !== k).concat(['h']), h: () => Object.keys(squads).filter(x => x[0] === 'l') };
     for (const key of Object.keys(squads)) {
       const q = squads[key], kind = key[0];
       if (!donors[kind] || q.have >= q.need) continue;
@@ -1972,6 +2128,24 @@ function spawnRemote(room, spawn, make, fits, ri) {
   if (needScout(num) && !Object.values(Game.creeps).some(c => c.memory.role === 'scout' && c.memory.num === num)) {
     if (fits([MOVE])) make([MOVE], 's', { role: 'scout', num: num });
     return true;
+  }
+  // Новая база: клеймер (один раз) и строители спавна
+  for (const T of foundList(num)) {
+    const fm = foundMem(T);
+    if (fm.stage === 'ready' && fits(CLAIM_BODY)) {
+      const name = 'f' + num + '_' + Game.time.toString(36);
+      if (room.energyAvailable >= bodyCost(CLAIM_BODY) && spawn.spawnCreep(CLAIM_BODY, name, { memory: { home: room.name, role: 'claimer', found: T } }) === OK) { fm.claimer = name; fm.stage = 'claim'; }
+      else spawn.memory.wantT = Game.time;
+      return true;
+    }
+    if (fm.stage === 'build') {
+      const have = Object.values(Game.creeps).filter(c => c.memory.role === 'pioneer' && c.memory.found === T).length;
+      if (have < (fm.pn || CFG.thiefMin)) {
+        const body = workerBody(room.energyCapacityAvailable);
+        if (body && fits(body)) make(body, 'p', { role: 'pioneer', found: T });
+        return true;
+      }
+    }
   }
   for (const rn of colonyList(num)) {
     const rm = remoteMem(rn), info = ri[rn] || { thieves: 0, claimers: [], miners: {}, lsets: 0 };
@@ -2382,7 +2556,16 @@ function writeMap() {
     col[rn] = { base: p.base, st: rm.stage === undefined ? 0 : rm.stage, redT: rm.redT || 0,
       hostile: rm.hostile ? { t: rm.hostile.t, list: rm.hostile.list } : null, cour: rm.firstThief || 0, tun: rm.tun || null };
   }
-  saveSegment(1, { t: Game.time, at: Date.now(), staticT: Memory.mapStaticT, stats: makeStats(), rooms: rooms, col: col });
+  // Новые базы и комнаты пути с врагами
+  const found = {}, watch = {};
+  for (const T of Object.keys(CFG.newBases || {})) {
+    const p = foundPlan(T); if (!p) continue;
+    const fm = foundMem(T), cl = fm.claimer && Game.creeps[fm.claimer];
+    found[T] = { base: p.base, st: fm.stage || 'scout', route: fm.route || [], failT: fm.failT || 0, err: fm.siteErr || 0,
+      pioneers: Object.values(Game.creeps).filter(c => c.memory.role === 'pioneer' && c.memory.found === T).length, pn: fm.pn || 0, claimer: cl ? cl.room.name : '' };
+  }
+  for (const rn in Memory.watch || {}) { const w = Memory.watch[rn]; if (w.redT) watch[rn] = { redT: w.redT, hostile: w.hostile || null }; }
+  saveSegment(1, { t: Game.time, at: Date.now(), staticT: Memory.mapStaticT, stats: makeStats(), rooms: rooms, col: col, found: found, watch: watch });
 }
 
 function writeMapStatic() {

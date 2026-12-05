@@ -265,7 +265,7 @@ const LOOK = {
   nose: '#d6d9db', fillEmpty: '#3a3914',
   // Фигуры крипов по ролям: форма и цвет обводки
   roles: { miner: ['square', '#ffe56d'], researcher: ['square', '#b98cff'], hauler: ['circle', '#7fd3ff'], courier: ['octagon', '#6b7176'], thief: ['octagon', '#6b7176'],
-    lhauler: ['circle', '#4fd06a'], worker: ['octagon', '#c9ced1'], scout: ['triangle', '#9aa1a6'], claimer: ['pentagon', '#ff8fc8'] }, border: '#ffd23c',
+    lhauler: ['circle', '#4fd06a'], pioneer: ['octagon', '#f0a35e'], worker: ['octagon', '#c9ced1'], scout: ['triangle', '#9aa1a6'], claimer: ['pentagon', '#ff8fc8'] }, border: '#ffd23c',
   body: { W: '#ffe56d', C: '#8c8c8c', M: '#a9b7c6', A: '#f93842', R: '#5d80b2', H: '#65fd62', K: '#b99cfb', T: '#ffffff' },
   bubble: 'rgba(16,18,19,.62)', bubbleLine: 'rgba(232,230,223,.35)',
   emojiFromZoom: 9,  // с какого приближения показывать эмодзи (пикселей на клетку)
@@ -294,8 +294,8 @@ document.querySelector('.tabs').addEventListener('click', e => { const b = e.tar
 
 // ---------- Справочники ----------
 let SAY = { harvest: ['⛏', 'Копает энергию у источника'], fill: ['🪂', 'Несёт энергию в спавн или экстеншены'], build: ['⚒', 'Строит'], repair: ['🔧', 'Чинит'], upgrade: ['🔬', 'Улучшает контроллер'], take: ['🚚', 'Берёт энергию из контейнера'], haul: ['🚛', 'Носильщик везёт энергию в контейнер'], stash: ['💼', 'Шахтёр складывает энергию в контейнер'], idle: ['❓', 'Задачи нет'] };
-const ROLES = { worker: 'Рабочий', miner: 'Шахтёр', hauler: 'Носильщик', researcher: 'Исследователь', thief: 'Курьер', courier: 'Курьер', scout: 'Разведчик', claimer: 'Клеймер', lhauler: 'Дальнобойщик', guard: 'Охранник', reserver: 'Резерватор' };
-const ROLES_PL = { worker: 'Рабочие', miner: 'Шахтёры', hauler: 'Носильщики', researcher: 'Исследователи', thief: 'Курьеры', courier: 'Курьеры', scout: 'Разведчики', claimer: 'Клеймеры', lhauler: 'Дальнобойщики', guard: 'Охранники', reserver: 'Резерваторы' };
+const ROLES = { worker: 'Рабочий', miner: 'Шахтёр', hauler: 'Носильщик', researcher: 'Исследователь', thief: 'Курьер', courier: 'Курьер', scout: 'Разведчик', pioneer: 'Строитель', claimer: 'Клеймер', lhauler: 'Дальнобойщик', guard: 'Охранник', reserver: 'Резерватор' };
+const ROLES_PL = { worker: 'Рабочие', miner: 'Шахтёры', hauler: 'Носильщики', researcher: 'Исследователи', thief: 'Курьеры', courier: 'Курьеры', scout: 'Разведчики', pioneer: 'Строители', claimer: 'Клеймеры', lhauler: 'Дальнобойщики', guard: 'Охранники', reserver: 'Резерваторы' };
 const PARTS = { W: 'WORK', C: 'CARRY', M: 'MOVE', A: 'ATTACK', R: 'RANGED_ATTACK', H: 'HEAL', K: 'CLAIM', T: 'TOUGH' };
 const TYPES = { spawn: 'Спавн', extension: 'Экстеншен', road: 'Дорога', constructedWall: 'Стена', rampart: 'Рампарт', container: 'Контейнер', storage: 'Хранилище', tower: 'Башня', link: 'Линк', extractor: 'Экстрактор', lab: 'Лаборатория', terminal: 'Терминал', observer: 'Обсервер', powerSpawn: 'Пауэр-спавн', factory: 'Фабрика', nuker: 'Ядерка', keeperLair: 'Логово стража', portal: 'Портал', invaderCore: 'Ядро захватчиков', mineral: 'Минерал' };
 const FLAGS = [
@@ -349,8 +349,10 @@ function rev() {
 let REM = store.get('colony.remotes', {});
 // Колонии: { W1N1: { base, mode: 1, ord, okCour, okDev } }; старые режимы 1 и 2 — теперь просто колония
 Object.keys(REM).forEach((rn, i) => { const p = REM[rn]; if (!p.mode) { delete REM[rn]; return; } p.mode = 1; if (p.ord === undefined) p.ord = i + 1; });
-let RES = store.get('colony.resByBase', {}); // своё число исследователей у каждой базы
-const cfgFull = () => Object.assign({}, S, { remotes: REM, researchersByBase: RES });
+let RES = store.get('colony.resByBase', {});
+// Новые базы: { W1N1: { base, x, y — клетка спавна, ok: { комната: redT }, retry } }
+let NB = store.get('colony.newBases', {}); // своё число исследователей у каждой базы
+const cfgFull = () => Object.assign({}, S, { remotes: REM, researchersByBase: RES, newBases: NB });
 function pendingVer() {
   const r = rev(), cur = JSON.stringify(cfgFull());
   return VER + '.' + (r.cfg !== null && r.cfg !== cur ? r.minor + 1 : r.minor);
@@ -365,7 +367,7 @@ function build() {
   $('verNow').textContent = v;
   if (!TPL) return;
   $('code').value = TPL.split('/*VER*/').join(v).replace('/*CFG*/', JSON.stringify(cfgFull(), null, 2));
-  $('cfg').value = JSON.stringify({ app: 'screeps-colony', ver: VER, settings: S, remotes: REM, researchersByBase: RES }, null, 1);
+  $('cfg').value = JSON.stringify({ app: 'screeps-colony', ver: VER, settings: S, remotes: REM, researchersByBase: RES, newBases: NB }, null, 1);
   renderRules();
 }
 
@@ -495,6 +497,13 @@ function diffList() {
     out.push({ text: 'Комната ' + esc(rn) + ': ' + remText(a) + ' → <b>' + remText(b) + '</b>',
       undo: () => { if (a && a.mode) REM[rn] = Object.assign({}, a); else delete REM[rn]; store.set('colony.remotes', REM); draw(); } });
   }
+  const oN = old.newBases || {}, nbText = q => !q ? 'нет' : 'с базы ' + q.base + ', спавн ' + q.x + ',' + q.y + (q.ok && Object.keys(q.ok).length ? ', несмотря на врагов в ' + Object.keys(q.ok).join(', ') : '') + (q.retry ? ', попробовать снова' : '');
+  for (const rn of [...new Set(Object.keys(oN).concat(Object.keys(NB)))].sort()) {
+    const a = oN[rn], b = NB[rn];
+    if (nbText(a) === nbText(b)) continue;
+    out.push({ text: 'Новая база ' + esc(rn) + ': ' + nbText(a) + ' → <b>' + nbText(b) + '</b>',
+      undo: () => { if (a) NB[rn] = JSON.parse(JSON.stringify(a)); else delete NB[rn]; store.set('colony.newBases', NB); draw(); } });
+  }
   const oB = old.researchersByBase || {}, dflt = o => o.researchers === undefined ? S.researchers : o.researchers;
   for (const num of [...new Set(Object.keys(oB).concat(Object.keys(RES)))].sort((x, y) => x - y)) {
     const a = oB[num] === undefined ? dflt(old) : oB[num], b = resFor(num);
@@ -553,7 +562,7 @@ async function sendToGame(st) {
 }
 $('copyCfg').addEventListener('click', () => copy('cfg', 'cfgSt'));
 $('doImp').addEventListener('click', () => {
-  try { const o = JSON.parse($('imp').value); S = clean(o.settings || o); if (o.remotes) { REM = o.remotes; store.set('colony.remotes', REM); } if (o.researchersByBase) { RES = o.researchersByBase; store.set('colony.resByBase', RES); } save(); renderForm(); build(); draw(); $('impSt').textContent = 'Загружено'; $('imp').value = ''; }
+  try { const o = JSON.parse($('imp').value); S = clean(o.settings || o); if (o.remotes) { REM = o.remotes; store.set('colony.remotes', REM); } if (o.researchersByBase) { RES = o.researchersByBase; store.set('colony.resByBase', RES); } if (o.newBases) { NB = o.newBases; store.set('colony.newBases', NB); } save(); renderForm(); build(); draw(); $('impSt').textContent = 'Загружено'; $('imp').value = ''; }
   catch (e) { $('impSt').textContent = 'Не похоже на текст настроек'; }
 });
 
@@ -617,14 +626,15 @@ function dataRooms() {
   for (const k of Object.keys((stat && stat.rooms) || {})) set.add(k);
   return [...set].filter(n => roomXY(n));
 }
-// Плюс соседи: на NEAR комнат во все стороны от крайних
-const NEAR = 2;
+// Плюс соседи: на mapNear комнат (настройка) во все стороны от крайних
+const near = () => (S && S.mapNear) || 4;
 function roomNames() {
   const own = dataRooms(); if (!own.length) return [];
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const n of own) { const p = roomXY(n); x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]); }
   const out = [];
-  for (let x = x0 - NEAR; x <= x1 + NEAR; x++) for (let y = y0 - NEAR; y <= y1 + NEAR; y++) out.push(roomName(x, y));
+  const N = near();
+  for (let x = x0 - N; x <= x1 + N; x++) for (let y = y0 - N; y <= y1 + N; y++) out.push(roomName(x, y));
   return out;
 }
 
@@ -748,6 +758,7 @@ function up(e) {
   const wasTap = !moved && pts.size === 1;
   pts.delete(e.pointerId); if (pts.size < 2) pinch = 0;
   if (!pts.size) cv.classList.remove('drag');
+  if (wasTap && pick) { pickTap(e); return; }
   if (wasTap) { const l = labelAt(e); if (l) { hideTip(); openRoomMenu(l, e); return; } }
   if (wasTap && e.pointerType !== 'mouse') showTip(e, true);
 }
@@ -807,9 +818,18 @@ function colLevel(rn) {
   if (!c.st) return 'разведка';
   return 'ур. ' + c.st + (c.st === 2 ? ', стройка' : '') + (c.redT ? ', враги видели' : '');
 }
+const FOUND_ST = { scout: 'разведка пути', red: 'враги на пути!', gcl: 'ждёт уровня GCL', cap: 'ждёт вместимости 650', ready: 'клеймер в очереди', claim: 'клеймер в пути', fail: 'клеймер погиб', build: 'строят спавн', done: 'готово' };
+const foundOf = rn => (live && live.found && live.found[rn]) || null;
+// Комната пути новой базы с врагами: 'red' — не одобрено, 'orange' — «всё равно основать»
+function watchKind(rn) {
+  const w = live && live.watch && live.watch[rn]; if (!w || !w.redT) return '';
+  const plans = Object.keys(NB).filter(T => { const f = foundOf(T); return f && f.route.includes(rn); });
+  if (!plans.length) return '';
+  return plans.every(T => NB[T].ok && NB[T].ok[rn] === w.redT) ? 'orange' : 'red';
+}
 function roomLabel(rn, ox, oy, s) {
-  const p = REM[rn];
-  let text = rn + (p && p.mode ? ' · колония ' + p.base + ' · ' + colLevel(rn) : '');
+  const p = REM[rn], nb = NB[rn], f = foundOf(rn);
+  let text = rn + (nb ? ' · новая база ← ' + nb.base + ' · ' + (f ? FOUND_ST[f.st] || f.st : 'ждёт отправки') : p && p.mode ? ' · колония ' + p.base + ' · ' + colLevel(rn) : '');
   const fs = Math.max(12, Math.min(16, s * 1.2));
   ctx.font = '600 ' + fs + 'px Rubik, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   // Не шире своей комнаты: иначе подпись налезает на соседнюю и нажатие открывает не ту
@@ -817,7 +837,7 @@ function roomLabel(rn, ox, oy, s) {
   if (ctx.measureText(text).width + 12 > room) { while (text.length > rn.length && ctx.measureText(text + '…').width + 12 > room) text = text.slice(0, -1); if (text !== rn) text += '…'; }
   const w = Math.min(ctx.measureText(text).width + 12, Math.max(room, ctx.measureText(rn).width + 12)), h = fs + 10;
   ctx.fillStyle = 'rgba(13,15,16,.7)'; ctx.fillRect(ox + 2, oy + 2, w, h);
-  const k = p && p.mode ? colKind(rn) : '';
+  const k = watchKind(rn) === 'red' ? 'red' : p && p.mode ? colKind(rn) : watchKind(rn) || (nb ? 'yellow' : '');
   ctx.fillStyle = k === 'red' ? LOOK.enemy : k === 'orange' ? '#ffa04a' : k ? LOOK.energy : LOOK.roomName; ctx.fillText(text, ox + 8, oy + 7);
   labels.push({ rn, x: ox + 2, y: oy + 2, w, h });
 }
@@ -841,7 +861,9 @@ function paint() {
     const seen = !!(live && live.rooms && live.rooms[rn]);
     if (!seen) { ctx.fillStyle = LOOK.fog; ctx.fillRect(ox, oy, size, size); }
     // Столица — зелёная, колонии — жёлтые, оранжевые или красные
-    const tint = capitals().has(rn) ? LOOK.capital : REM[rn] && REM[rn].mode ? LOOK[{ red: 'red', orange: 'orange', yellow: 'colony' }[colKind(rn)]] : null;
+    const wk = watchKind(rn);
+    const tint = capitals().has(rn) ? LOOK.capital : wk === 'red' ? LOOK.red : REM[rn] && REM[rn].mode ? LOOK[{ red: 'red', orange: 'orange', yellow: 'colony' }[colKind(rn)]] :
+      wk === 'orange' ? LOOK.orange : NB[rn] ? LOOK.capital : null;
     if (tint) { ctx.fillStyle = tint; ctx.fillRect(ox, oy, size, size); }
     ctx.strokeStyle = LOOK.roomLine; ctx.lineWidth = 1; ctx.strokeRect(ox + .5, oy + .5, size - 1, size - 1);
     const at = (x, y) => [ox + (x + .5) * s, oy + (y + .5) * s];
@@ -947,6 +969,25 @@ function paint() {
       ctx.beginPath(); ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r); ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r, cy + r); ctx.stroke();
     }
   }
+  for (const rn in (live && live.watch) || {}) {
+    const w = live.watch[rn], p = roomXY(rn); if (!w.hostile || !p || !watchKind(rn)) continue;
+    const ox = (p[0] * 50 - view.x) * s, oy = (p[1] * 50 - view.y) * s;
+    for (const e of w.hostile.list) {
+      const cx = ox + (e[0] + .5) * s, cy = oy + (e[1] + .5) * s, r = Math.max(3, s * .45);
+      ctx.strokeStyle = LOOK.enemy; ctx.lineWidth = Math.max(1.5, s * .12);
+      ctx.beginPath(); ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r); ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r, cy + r); ctx.stroke();
+    }
+  }
+  // Место будущего спавна — пунктирный круг
+  for (const rn in NB) {
+    const q = NB[rn], p = roomXY(rn); if (!p) continue;
+    const cx = (p[0] * 50 + q.x + .5 - view.x) * s, cy = (p[1] * 50 + q.y + .5 - view.y) * s;
+    ctx.setLineDash([Math.max(2, s * .15), Math.max(2, s * .12)]); circle(cx, cy, Math.max(4, s * .6), null, '#5fd36f', Math.max(1.5, s * .1)); ctx.setLineDash([]);
+  }
+  if (pick) {
+    const p = roomXY(pick.rn);
+    if (p) { ctx.strokeStyle = '#5fd36f'; ctx.lineWidth = 3; ctx.strokeRect((p[0] * 50 - view.x) * s + 1.5, (p[1] * 50 - view.y) * s + 1.5, 50 * s - 3, 50 * s - 3); }
+  }
   // Граница каждой базы с её колониями — жёлтая линия по внешнему краю
   for (const group of baseGroups()) {
     ctx.strokeStyle = LOOK.border; ctx.lineWidth = 2;
@@ -969,7 +1010,7 @@ function baseGroups() {
   const out = [];
   for (const b of (live && live.stats && live.stats.bases) || []) {
     const g = new Set([b.room]);
-    for (const rn in REM) if (REM[rn].mode && REM[rn].base === b.num) g.add(rn);
+    for (const rn in REM) if (REM[rn].mode && REM[rn].base === b.num && !capitals().has(rn)) g.add(rn);
     out.push(g);
   }
   return out;
@@ -981,14 +1022,31 @@ function openRoomMenu(l, e) {
   const rn = l.rn, bases = (live && live.stats && live.stats.bases) || [];
   if (bases.some(b => b.room === rn)) { menu.innerHTML = '<b>' + esc(rn) + '</b><p>Это твоя база.</p><div class="bar"><button id="rmClose">Закрыть</button></div>'; }
   else if (!bases.length) { menu.innerHTML = '<b>' + esc(rn) + '</b><p>Нет данных о базах — подожди обновления карты.</p><div class="bar"><button id="rmClose">Закрыть</button></div>'; }
+  else if (NB[rn]) {
+    // Комната новой базы
+    const q = NB[rn], f = foundOf(rn);
+    let info = '<p>Новая база с базы ' + q.base + ', спавн на ' + q.x + ',' + q.y + ' · ' + (f ? FOUND_ST[f.st] || f.st : 'ждёт отправки') + '</p>';
+    if (f && f.st === 'build') info += '<p>Строителей: ' + f.pioneers + ' (норма ' + f.pn + ')' + (f.err ? '. Спавн на этой клетке поставить нельзя (код ' + f.err + ') — выбери другую' : '') + '</p>';
+    if (f && f.route.length > 1) info += '<p>Путь: ' + f.route.map(esc).join(' → ') + '</p>';
+    const btn = [];
+    if (f && f.st === 'fail') btn.push('<button class="go" id="nbRetry">Попробовать снова</button>');
+    btn.push('<button id="nbMove">Другая клетка спавна</button>', '<button id="nbCancel">Отменить основание</button>', '<button id="rmClose">Закрыть</button>');
+    menu.innerHTML = '<b>' + esc(rn) + '</b>' + info + watchSection(rn) + '<div class="bar" style="margin-top:10px;flex-wrap:wrap">' + btn.join('') + '</div><div class="status" id="rmSt"></div>';
+    if ($('nbRetry')) $('nbRetry').addEventListener('click', () => { q.retry = f.failT; applyNB(); });
+    $('nbMove').addEventListener('click', () => startPick(rn, q.base));
+    $('nbCancel').addEventListener('click', () => { delete NB[rn]; applyNB(); });
+    bindWatch(rn);
+  }
   else if (!(REM[rn] && REM[rn].mode)) {
-    menu.innerHTML = '<b>' + esc(rn) + '</b>' +
-      '<label class="rmL">Сделать колонией базы</label><select id="rmBase">' + bases.map(b => '<option value="' + b.num + '">База ' + b.num + ' · ' + esc(b.room) + '</option>').join('') + '</select>' +
-      '<div class="bar" style="margin-top:10px"><button class="go" id="rmGo">Колония — отправить в игру</button><button id="rmClose">Отмена</button></div><div class="status" id="rmSt"></div>';
+    menu.innerHTML = '<b>' + esc(rn) + '</b>' + watchSection(rn) +
+      '<label class="rmL">База</label><select id="rmBase">' + bases.map(b => '<option value="' + b.num + '">База ' + b.num + ' · ' + esc(b.room) + '</option>').join('') + '</select>' +
+      '<div class="bar" style="margin-top:10px;flex-wrap:wrap"><button class="go" id="rmGo">Колония — отправить в игру</button><button id="nbGo">Основать базу</button><button id="rmClose">Отмена</button></div><div class="status" id="rmSt"></div>';
     $('rmGo').addEventListener('click', () => {
       const ord = Math.max(0, ...Object.values(REM).map(q => q.ord || 0)) + 1;
       REM[rn] = { base: +$('rmBase').value, mode: 1, ord: ord }; applyRem(rn);
     });
+    $('nbGo').addEventListener('click', () => startPick(rn, +$('rmBase').value));
+    bindWatch(rn);
   } else {
     const p = REM[rn], c = colOf(rn), k = colKind(rn), ago = n => n + ' тиков назад';
     let info = '<p>Колония базы ' + p.base + ' · ' + colLevel(rn) + '</p>';
@@ -1012,8 +1070,10 @@ function openRoomMenu(l, e) {
       if (state || b) tun += '<div class="rmT">Источник ' + key + ': мест ' + t[2] + (state ? ', ' + state : '') + ' ' + b + '</div>';
     }
     info += tun;
-    btn.push('<button id="rmDrop">Забросить колонию</button>', '<button id="rmClose">Закрыть</button>');
-    menu.innerHTML = '<b>' + esc(rn) + '</b>' + info + '<div class="bar" style="margin-top:10px;flex-wrap:wrap">' + btn.join('') + '</div><div class="status" id="rmSt"></div>';
+    btn.push('<button id="nbGo">Основать базу</button>', '<button id="rmDrop">Забросить колонию</button>', '<button id="rmClose">Закрыть</button>');
+    menu.innerHTML = '<b>' + esc(rn) + '</b>' + info + watchSection(rn) + '<div class="bar" style="margin-top:10px;flex-wrap:wrap">' + btn.join('') + '</div><div class="status" id="rmSt"></div>';
+    $('nbGo').addEventListener('click', () => startPick(rn, p.base));
+    bindWatch(rn);
     if ($('rmCour')) $('rmCour').addEventListener('click', () => { p.okCour = c.redT; applyRem(rn); });
     if ($('rmDev')) $('rmDev').addEventListener('click', () => { p.okDev = c.redT; applyRem(rn); });
     $('rmDrop').addEventListener('click', () => { delete REM[rn]; applyRem(rn); });
@@ -1029,6 +1089,42 @@ function openRoomMenu(l, e) {
   menu.style.top = Math.max(8, Math.min(innerHeight - menu.offsetHeight - 8, r.top + l.y + l.h + 6)) + 'px';
 }
 
+// Красная комната на пути новой базы: «всё равно основать» или «снять слежку» (отменяет основание)
+function watchPlans(rn) { return Object.keys(NB).filter(T => { const f = foundOf(T); return f && f.route.includes(rn); }); }
+function watchSection(rn) {
+  const w = live && live.watch && live.watch[rn], k = watchKind(rn); if (!k) return '';
+  const T = watchPlans(rn);
+  let s = '<p>На пути новой базы (' + T.map(esc).join(', ') + ') видели врага ' + (live.t - w.hostile.t) + ' тиков назад: ' + w.hostile.list.map(e => esc(e[2]) + ' (' + esc(e[3]) + ')').join(', ') + '.</p>';
+  s += '<div class="bar" style="flex-wrap:wrap">' + (k === 'red' ? '<button class="go" id="wOk">Всё равно основать базу</button>' : '') + '<button id="wDrop">Снять слежку (отменить основание)</button></div>';
+  return s;
+}
+function bindWatch(rn) {
+  const w = live && live.watch && live.watch[rn];
+  if ($('wOk')) $('wOk').addEventListener('click', () => { for (const T of watchPlans(rn)) { NB[T].ok = Object.assign({}, NB[T].ok || {}, { [rn]: w.redT }); } applyNB(); });
+  if ($('wDrop')) $('wDrop').addEventListener('click', () => { for (const T of watchPlans(rn)) delete NB[T]; applyNB(); });
+}
+async function applyNB() {
+  store.set('colony.newBases', NB); build(); draw();
+  if (await sendToGame($('rmSt'))) setTimeout(() => { menu.style.display = 'none'; }, 1500);
+}
+// Выбор клетки спавна: меню закрывается, следующее нажатие в этой комнате ставит клетку
+let pick = null;
+function startPick(rn, base) {
+  pick = { rn, base }; menu.style.display = 'none';
+  $('mapSt').textContent = 'Нажми клетку для спавна в ' + rn + ' (нажатие вне комнаты — отмена)'; draw();
+}
+async function pickTap(e) {
+  const r = cv.getBoundingClientRect();
+  const wx = view.x + (e.clientX - r.left) / view.s, wy = view.y + (e.clientY - r.top) / view.s;
+  const rx = Math.floor(wx / 50), ry = Math.floor(wy / 50), x = Math.floor(wx - rx * 50), y = Math.floor(wy - ry * 50);
+  const p = pick; pick = null;
+  if (roomName(rx, ry) !== p.rn || x < 2 || y < 2 || x > 47 || y > 47) { showAge(); draw(); return; }
+  const old = NB[p.rn] || {};
+  NB[p.rn] = Object.assign({}, old, { base: p.base, x, y });
+  store.set('colony.newBases', NB); build(); draw();
+  $('mapSt').textContent = 'Спавн новой базы: ' + p.rn + ' ' + x + ',' + y;
+  await sendToGame($('mapSt'));
+}
 async function applyRem(rn) {
   store.set('colony.remotes', REM); build(); draw();
   if (await sendToGame($('rmSt'))) setTimeout(() => { menu.style.display = 'none'; }, 1500);
@@ -1074,6 +1170,9 @@ function showTip(e, pinned) {
     for (const cs of lr.cs) if (cs[0] === x && cs[1] === y)
       add([[[(cs[5] ? 'Стройплощадка: ' : 'Чужая стройплощадка: ') + (TYPES[cs[2]] || cs[2]), 'b']], [['Готово: ', 'em'], [Math.floor(cs[3] / cs[4] * 100) + '% (' + cs[3] + ' / ' + cs[4] + ')']]]);
   }
+  const wt = live && live.watch && live.watch[rn];
+  if (wt && wt.hostile && watchKind(rn)) for (const e of wt.hostile.list) if (e[0] === x && e[1] === y)
+    add([[['Здесь видели врага', 'b']], [['Хозяин: ', 'em'], [e[2]]], [['Тело: ', 'em'], [bodyText(e[3])]], [['Когда: ', 'em'], [(live.t - wt.hostile.t) + ' тиков назад']]]);
   const cl = colOf(rn);
   if (cl && cl.hostile && cl.redT) for (const e of cl.hostile.list) if (e[0] === x && e[1] === y)
     add([[['Здесь видели врага', 'b']], [['Хозяин: ', 'em'], [e[2]]], [['Тело: ', 'em'], [bodyText(e[3])]], [['Когда: ', 'em'], [(live.t - cl.hostile.t) + ' тиков назад']]]);
@@ -1188,6 +1287,15 @@ function renderStats() {
     for (const [n, pct, sp, wt] of b.busy || []) fact('Спавн ' + n + ' занят', pct + '% за 1500 тиков' + (sp !== undefined ? ' (спавнит ' + sp + '%, ждёт энергию ' + wt + '%)' : '')); facts.lastChild.className = 'wide';
     box.append(facts);
     renderSources(b.sources, box);
+    // Новые базы, которые основывает эта база
+    for (const T of Object.keys(NB).filter(T => NB[T].base === b.num)) {
+      const f = foundOf(T), d = el('div', 'colony');
+      d.style.borderLeftColor = '#5fd36f';
+      d.append(el('b', '', 'Новая база ' + T + ' · ' + (f ? FOUND_ST[f.st] || f.st : 'ждёт отправки')));
+      if (f && f.st === 'build') d.append(el('div', 'sub', 'Строители: ' + f.pioneers + '/' + f.pn));
+      if (f && watchPlans) { const reds = f.route.filter(rn => watchKind(rn) === 'red'); if (reds.length) d.append(el('div', 'warn', 'Враги на пути: ' + reds.join(', '))); }
+      box.append(d);
+    }
     // Колонии базы
     for (const c of b.colonies || []) {
       const d = el('div', 'colony'), k = colKind(c.room);
