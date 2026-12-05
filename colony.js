@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "21",
+ "major": "22",
  "fields": [
   {
    "g": "Рабочие",
@@ -63,6 +63,15 @@
    "h": "Набрала клетка столько очков, и там закладывается дорога.",
    "d": 5000,
    "min": 1,
+   "max": 1000000
+  },
+  {
+   "g": "Дороги",
+   "id": "roadKeep",
+   "l": "Чинить дорогу, только если её очки не ниже",
+   "h": "Очки по дороге копятся так же, как до её постройки. Редко хоженая дорога не чинится, а когда рассыплется — клетка снова копит очки с нуля. Туннели чинятся всегда.",
+   "d": 1000,
+   "min": 0,
    "max": 1000000
   },
   {
@@ -393,7 +402,7 @@
  "rules": [
   {
    "t": "Старт: контроллер 1 уровня",
-   "h": "<p>Энергии для спавна только 300 — сам спавн. Есть одни рабочие.</p><ul><li><b>Рабочих</b> держим до {maxWorkers}. Тело: наборы WORK+CARRY+MOVE по 200 энергии, не больше {workerMaxSets} наборов.</li><li>Пока рабочих {smallUntil} или меньше, их делают из той энергии, что есть сейчас. Дальше спавн ждёт полной вместимости, поэтому с каждым экстеншеном новые рабочие крупнее.</li><li><b>Что делает рабочий.</b> Опустев, выбирает, где взять энергию, — ближайшее по пути из подходящего: контейнер, где свободной от брони энергии хватит заполниться целиком (сколько заберёт, он бронирует, и другие это учитывают), или источник со свободным местом, где нет шахтёров. Если у источника пока один шахтёр, туда пускают одного рабочего. Если не подошло ничего — ждёт у ближайшего контейнера. Если у его источника все места заняты, а он ждёт рядом — выбирает заново. Потом по порядку: наполнить спавн и экстеншены → строить ближайшую стройплощадку → чинить постройки слабее {repairPercent}% до полной прочности (кроме стен и рампартов) → улучшать контроллер. Раз в 10 тиков проверяет, не опустели ли спавн и экстеншены.</li><li><b>Тесно у цели.</b> Если на одну цель (контроллер, стройку, ремонт) работают трое и больше, те, кто уже работает, по клетке подходят ближе, вплоть до вплотную, — так новые сзади тоже дотягиваются. Работа при этом не прерывается.</li><li><b>Не мешать у источника.</b> Набрав энергию, рабочий первым делом отходит от источника на клетку, ближе к своей работе (можно и на контейнер). Работать вплотную к источнику он не будет: по дороге к работе клетки рядом с источниками для него «тяжёлые», и останавливается он подальше.</li><li><b>Дороги.</b> Каждый раз, когда крип проходит клетку (а не работает на ней), клетка получает очки: впервые {roadNew}, потом по {roadStep} за каждый проход. Каждый тик клетка теряет 1 очко. Набрала {roadThreshold} — там закладывается дорога, если в комнате меньше {maxSites} стройплощадок и на клетке нет флажка ban.</li></ul>"
+   "h": "<p>Энергии для спавна только 300 — сам спавн. Есть одни рабочие.</p><ul><li><b>Рабочих</b> держим до {maxWorkers}. Тело: наборы WORK+CARRY+MOVE по 200 энергии, не больше {workerMaxSets} наборов.</li><li>Пока рабочих {smallUntil} или меньше, их делают из той энергии, что есть сейчас. Дальше спавн ждёт полной вместимости, поэтому с каждым экстеншеном новые рабочие крупнее.</li><li><b>Что делает рабочий.</b> Опустев, выбирает, где взять энергию, — ближайшее по пути из подходящего: контейнер, где свободной от брони энергии хватит заполниться целиком (сколько заберёт, он бронирует, и другие это учитывают), или источник со свободным местом, где нет шахтёров. Если у источника пока один шахтёр, туда пускают одного рабочего. Если не подошло ничего — ждёт у ближайшего контейнера. Если у его источника все места заняты, а он ждёт рядом — выбирает заново. Потом по порядку: наполнить спавн и экстеншены → строить ближайшую стройплощадку → чинить постройки слабее {repairPercent}% до полной прочности (кроме стен и рампартов) → улучшать контроллер. Раз в 10 тиков проверяет, не опустели ли спавн и экстеншены.</li><li><b>Тесно у цели.</b> Если на одну цель (контроллер, стройку, ремонт) работают трое и больше, те, кто уже работает, по клетке подходят ближе, вплоть до вплотную, — так новые сзади тоже дотягиваются. Работа при этом не прерывается.</li><li><b>Не мешать у источника.</b> Набрав энергию, рабочий первым делом отходит от источника на клетку, ближе к своей работе (можно и на контейнер). Работать вплотную к источнику он не будет: по дороге к работе клетки рядом с источниками для него «тяжёлые», и останавливается он подальше.</li><li><b>Дороги.</b> Каждый раз, когда крип проходит клетку (а не работает на ней), клетка получает очки: впервые {roadNew}, потом по {roadStep} за каждый проход. Каждый тик клетка теряет 1 очко. Набрала {roadThreshold} — там закладывается дорога, если в комнате меньше {maxSites} стройплощадок и на клетке нет флажка ban.</li><li><b>Ремонт дорог по нужде.</b> Очки копятся и на готовой дороге. Если они ниже {roadKeep}, по дороге ходят редко — её не чинят. Рассыплется — клетка начнёт копить очки заново. Туннели чинятся всегда.</li><li><b>Без дела (❓)</b> крип (кроме шахтёра) сходит с дороги и отходит от контейнеров и источников; под ним очки не копятся.</li></ul>"
   },
   {
    "t": "Контроллер 2 уровня: экстеншены",
@@ -850,7 +859,36 @@ function avoidSources(roomName, matrix) {
   }
 }
 
-function say(c, key) { c.memory.s = key; c.say(SAY[key]); }
+function say(c, key) {
+  c.memory.s = key; c.say(SAY[key]);
+  if (key === 'idle' && c.memory.role !== 'miner') idleAside(c);
+}
+
+// Без дела: не стоим на дороге и вплотную к контейнерам и источникам; тепло под нами не копится
+function idleAside(c) {
+  c.memory.wk = true;
+  const room = c.room, conts = roomContainers(room).all, srcs = room.find(FIND_SOURCES);
+  const onRoad = (x, y) => room.lookForAt(LOOK_STRUCTURES, x, y).some(s => s.structureType === STRUCTURE_ROAD);
+  const near = (x, y) => conts.some(k => k.pos.getRangeTo(x, y) <= 1) || srcs.some(s => s.pos.getRangeTo(x, y) <= 1);
+  if (!onRoad(c.pos.x, c.pos.y) && !near(c.pos.x, c.pos.y)) return;
+  let fallback = 0;
+  for (let d = 1; d <= 8; d++) {
+    const x = c.pos.x + DIRS[d][0], y = c.pos.y + DIRS[d][1];
+    if (!walkable(room, x, y) || onRoad(x, y) || room.lookForAt(LOOK_CREEPS, x, y).length) continue;
+    if (!near(x, y)) { c.move(d); return; }
+    if (!fallback) fallback = d;
+  }
+  if (fallback && onRoad(c.pos.x, c.pos.y)) c.move(fallback); // хотя бы сойти с дороги
+}
+
+// Дорогу чиним, только если по ней ходят: её очки тепла не ниже порога. Туннели (дороги на стене) — всегда.
+function roadUsed(s) {
+  if (s.structureType !== STRUCTURE_ROAD) return true;
+  if (s.room.getTerrain().get(s.pos.x, s.pos.y) & TERRAIN_MASK_WALL) return true;
+  const heat = Memory.rooms[s.pos.roomName] && Memory.rooms[s.pos.roomName].heat;
+  const e = heat && heat[s.pos.x * 50 + s.pos.y];
+  return !!e && e[0] - (Game.time - e[1]) >= CFG.roadKeep;
+}
 
 function stillValid(task, t) {
   if (task === 'fill') return t.store.getFreeCapacity(RESOURCE_ENERGY) > 0;
@@ -871,7 +909,7 @@ function pickTask(c, canFill) {
   const dmg = c.pos.findClosestByRange(FIND_STRUCTURES, { filter: s =>
     s.hits < s.hitsMax * CFG.repairPercent / 100 &&
     s.structureType !== STRUCTURE_WALL && s.structureType !== STRUCTURE_RAMPART &&
-    (s.my || s.structureType === STRUCTURE_ROAD || s.structureType === STRUCTURE_CONTAINER) });
+    (s.my || s.structureType === STRUCTURE_ROAD || s.structureType === STRUCTURE_CONTAINER) && roadUsed(s) });
   if (dmg) return { task: 'repair', t: dmg };
   if (room.controller && room.controller.my) return { task: 'upgrade', t: room.controller };
   return { task: null, t: null };
@@ -1322,12 +1360,14 @@ function addHeat(roomName, i) {
 
 function tryRoad(room, x, y, heat, i) {
   if (room.getTerrain().get(x, y) & TERRAIN_MASK_WALL) { delete heat[i]; return; }
-  if (room.lookForAt(LOOK_STRUCTURES, x, y).length) { delete heat[i]; return; }
+  const st = room.lookForAt(LOOK_STRUCTURES, x, y);
+  if (st.some(s => s.structureType === STRUCTURE_ROAD)) return; // дорога уже есть — продолжаем считать, ходят ли по ней
+  if (st.length) { delete heat[i]; return; }
   if (room.lookForAt(LOOK_CONSTRUCTION_SITES, x, y).length) return;
   if (room.lookForAt(LOOK_FLAGS, x, y).some(f => f.name.startsWith('ban'))) { delete heat[i]; return; }
   if (room.find(FIND_MY_CONSTRUCTION_SITES).length >= CFG.maxSites) return; // лимит на комнату
   if (!roadsAllowed(room)) return; // в чужой комнате — только во втором режиме и при контейнерах
-  if (room.createConstructionSite(x, y, STRUCTURE_ROAD) === OK) delete heat[i];
+  room.createConstructionSite(x, y, STRUCTURE_ROAD); // очки не стираем: по ним видно, ходят ли по дороге
 }
 
 // ================= Дальние комнаты =================
@@ -1597,7 +1637,7 @@ function runLHauler(c, res) {
 // Нужна ли в дальней комнате работа для рабочего: стройка или ремонт дорог
 function remoteWork(room) {
   return room.find(FIND_MY_CONSTRUCTION_SITES)[0] ||
-    room.find(FIND_STRUCTURES, { filter: s => s.structureType === STRUCTURE_ROAD && s.hits < s.hitsMax * CFG.repairPercent / 100 })[0] || null;
+    room.find(FIND_STRUCTURES, { filter: s => s.structureType === STRUCTURE_ROAD && s.hits < s.hitsMax * CFG.repairPercent / 100 && roadUsed(s) })[0] || null;
 }
 
 // Раз в 10 тиков: если в комнате второго режима есть работа и там никого — отправляем одного рабочего базы
@@ -1630,7 +1670,7 @@ function runRemoteWorker(c) {
     else { const r = c.withdraw(t, RESOURCE_ENERGY); if (r === ERR_NOT_IN_RANGE) c.moveTo(t, { reusePath: 20 }); else if (r === OK) m.wk = true; say(c, 'take'); return true; }
   }
   const site = c.pos.findClosestByRange(FIND_MY_CONSTRUCTION_SITES);
-  const t = site || c.pos.findClosestByRange(FIND_STRUCTURES, { filter: s => s.structureType === STRUCTURE_ROAD && s.hits < s.hitsMax });
+  const t = site || c.pos.findClosestByRange(FIND_STRUCTURES, { filter: s => s.structureType === STRUCTURE_ROAD && s.hits < s.hitsMax && roadUsed(s) });
   if (!t) { m.remote = null; return false; }
   const r = site ? c.build(t) : c.repair(t);
   if (r === ERR_NOT_IN_RANGE) c.moveTo(t, { reusePath: 20, range: 3 }); else if (r === OK) m.wk = true;
