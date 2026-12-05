@@ -79,6 +79,18 @@
   #roomMenu .bar button{min-height:40px;font-size:15px}
 </style>
 <div id="roomMenu" role="dialog" aria-label="Дальняя комната"></div>
+<div id="diffBg"><div id="diffBox" role="dialog" aria-label="Что уйдёт в игру"></div></div>
+<style>
+  #diffBg{position:fixed;inset:0;z-index:30;display:none;background:rgba(0,0,0,.6);align-items:flex-start;justify-content:center;padding:16px 8px;overflow-y:auto}
+  #diffBox{width:min(460px,100%);background:#101213;border:1px solid var(--line);border-radius:14px;padding:14px 16px;font-size:15px}
+  #diffBox h3{color:var(--energy);font:700 19px "Exo 2",sans-serif;margin:0 0 6px}
+  #diffBox p{color:var(--mute);margin:6px 0}
+  .dRow{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding:8px 0}
+  .dRow div{flex:1;min-width:0;overflow-wrap:anywhere}.dRow em{font-style:normal;color:var(--mute)}
+  .dRow button{min-height:40px;min-width:44px;padding:0 10px;font-size:18px}
+  .dRow .lock{color:var(--mute);font-size:13px;white-space:nowrap}
+  #diffBox .bar{margin-top:12px}
+</style>
 
 <!-- ============ СВОДКА ============ -->
 <style>
@@ -406,10 +418,71 @@ let pass = store.get('colony.pass', '');
 $('passRow').style.display = pass ? 'none' : 'block';
 $('forgetPass').addEventListener('click', () => { pass = ''; store.set('colony.pass', ''); $('passRow').style.display = 'block'; $('linkSt').textContent = 'Пароль забыт'; });
 $('sendCode').addEventListener('click', () => sendToGame($('codeSt')));
+// ---------- Защита от дурака: что именно уйдёт в игру ----------
+const DMODES = { 0: 'не трогать', 1: 'воровство', 2: 'резерв и контейнеры' };
+const showVal = (f, v) => v === undefined ? '—' : f && f.b ? (v ? 'вкл' : 'выкл') : String(v).replace('.', ',');
+const remText = p => !p || !p.mode ? 'не трогать' : DMODES[p.mode] + ', база ' + p.base;
+function gameState() {
+  if (stat && stat.cfg) return { cfg: stat.cfg, ver: stat.ver || '', from: 'game' };
+  const r = store.get('colony.rev', null);
+  if (r && r.cfg) { try { return { cfg: JSON.parse(r.cfg), ver: r.major + '.' + r.minor, from: 'sent' }; } catch (e) {} }
+  return null;
+}
+function diffList() {
+  const g = gameState(), out = [];
+  if (!g) return { g, out };
+  const old = g.cfg, oldMajor = String(g.ver).split('.')[0];
+  if (oldMajor !== VER) out.push({ text: 'Код колонии: версия ' + (oldMajor || '?') + ' → ' + VER, lock: 'новая версия кода' });
+  for (const f of F) {
+    if (!(f.id in old)) { out.push({ text: f.g + ' · ' + f.l + ': <em>новая настройка</em> ' + esc(showVal(f, S[f.id])), lock: 'вместе с кодом' }); continue; }
+    if (old[f.id] === S[f.id]) continue;
+    out.push({ text: f.g + ' · ' + f.l + ': ' + esc(showVal(f, old[f.id])) + ' → <b>' + esc(showVal(f, S[f.id])) + '</b>',
+      undo: () => { S[f.id] = old[f.id]; save(); renderForm(); } });
+  }
+  const oR = old.remotes || {};
+  for (const rn of [...new Set(Object.keys(oR).concat(Object.keys(REM)))].sort()) {
+    const a = oR[rn], b = REM[rn];
+    if (remText(a) === remText(b)) continue;
+    out.push({ text: 'Комната ' + esc(rn) + ': ' + remText(a) + ' → <b>' + remText(b) + '</b>',
+      undo: () => { if (a && a.mode) REM[rn] = { base: a.base, mode: a.mode }; else delete REM[rn]; store.set('colony.remotes', REM); draw(); } });
+  }
+  const oB = old.researchersByBase || {}, dflt = o => o.researchers === undefined ? S.researchers : o.researchers;
+  for (const num of [...new Set(Object.keys(oB).concat(Object.keys(RES)))].sort((x, y) => x - y)) {
+    const a = oB[num] === undefined ? dflt(old) : oB[num], b = resFor(num);
+    if (a === b) continue;
+    out.push({ text: 'Исследователи, база ' + num + ': ' + a + ' → <b>' + b + '</b>',
+      undo: () => { if (oB[num] === undefined) delete RES[num]; else RES[num] = oB[num]; store.set('colony.resByBase', RES); renderStats(); } });
+  }
+  return { g, out };
+}
+function confirmSend() {
+  return new Promise(done => {
+    const bg = $('diffBg'), box = $('diffBox');
+    const close = ok => { bg.style.display = 'none'; done(ok); };
+    const render = () => {
+      const { g, out } = diffList();
+      let html = '<h3>Что уйдёт в игру</h3>';
+      if (!g) html += '<p>Не знаю, что сейчас в игре: код там старый и настроек не показывает. Начиная с этой отправки сравнение заработает.</p>';
+      else {
+        html += '<p>' + (g.from === 'game' ? 'Сравниваю с тем, что сейчас в игре (версия ' + esc(g.ver) + ').' : 'В игре код старый и настроек не показывает — сравниваю с тем, что этот телефон отправлял последним.') + '</p>';
+        html += out.length ? out.map((d, i) => '<div class="dRow"><div>' + d.text + '</div>' + (d.undo ? '<button data-i="' + i + '" aria-label="Убрать это изменение">✕</button>' : '<span class="lock">' + d.lock + '</span>') + '</div>').join('')
+          : '<p>Изменений нет — уйдёт то же, что уже в игре.</p>';
+      }
+      html += '<div class="bar"><button class="go" id="dOk">Отправить</button><button id="dNo">Отмена</button></div>';
+      box.innerHTML = html;
+      box.querySelectorAll('button[data-i]').forEach(b => b.addEventListener('click', () => { out[+b.dataset.i].undo(); build(); render(); }));
+      $('dOk').addEventListener('click', () => close(true));
+      $('dNo').addEventListener('click', () => close(false));
+    };
+    render(); bg.style.display = 'flex';
+  });
+}
+
 async function sendToGame(st) {
   if (!TPL) { st.textContent = 'Код колонии ещё не загружен'; return false; }
   if (!link.url) { st.textContent = 'Сначала впиши адрес посредника во вкладке «Подключение»'; return false; }
   if (!pass) { pass = $('pass').value; if (!pass) { st.textContent = 'Нужен пароль: введи его во вкладке «Код»'; return false; } }
+  if (!(await confirmSend())) { st.textContent = 'Отправка отменена'; return false; }
   const v = pendingVer();
   st.textContent = 'Отправляю…'; $('sendCode').disabled = true;
   let ok = false;

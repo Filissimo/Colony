@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "32",
+ "major": "33",
  "fields": [
   {
    "g": "Рабочие",
@@ -570,7 +570,7 @@ module.exports.loop = function () {
   trackSources();
   if (Game.time % 100 === 0) cleanHeat();
   if (CFG.mapEvery > 0) {
-    if (!Memory.mapStaticT || Game.time - Memory.mapStaticT >= 100) writeMapStatic();
+    if (!Memory.mapStaticT || Game.time - Memory.mapStaticT >= 100 || Memory.cfgVer !== CODE_VER) writeMapStatic();
     if (Game.time % CFG.mapEvery === 0) writeMap();
   }
 };
@@ -2026,7 +2026,9 @@ function writeMapStatic() {
     }
     for (const m of room.find(FIND_MINERALS)) list.push([m.pos.x, m.pos.y, 'mineral', m.mineralAmount, 0, 0, m.mineralType]);
   }
-  saveSegment(2, { t: Game.time, rooms: rooms });
+  // Вместе с постройками — настройки, с которыми работает код: сайт сравнивает с ними перед отправкой
+  saveSegment(2, { t: Game.time, rooms: rooms, ver: CODE_VER, cfg: CFG });
   Memory.mapStaticT = Game.time;
+  Memory.cfgVer = CODE_VER;
   Memory.mapCount = counts;
 }
