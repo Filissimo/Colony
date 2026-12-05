@@ -88,12 +88,12 @@
   .tile span{color:var(--mute);font-size:14px}
   .base{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
   .base h3{font-size:22px}.base .sub{color:var(--mute);font-size:14px;margin:4px 0 12px}
-  .meter{margin:10px 0}.meter .lab{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:var(--mute)}
+  .meter{margin:10px 0}.meter .lab{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 10px;font-size:14px;color:var(--mute)}
   .meter .lab span:last-child{white-space:nowrap}
   .mbar{height:10px;background:#101213;border-radius:6px;overflow:hidden;margin-top:4px}
   .mbar i{display:block;height:100%;background:var(--energy)}
   .facts{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px}
-  .facts div{white-space:nowrap}.facts em{font-style:normal;color:var(--mute)}
+  .facts div{white-space:nowrap;max-width:100%}.facts div.wide{white-space:normal;flex-basis:100%}.facts em{font-style:normal;color:var(--mute)}
 </style>
 <section class="panel" id="p-stats"><div class="wrap page">
   <h2>Сводка</h2>
@@ -890,12 +890,12 @@ function renderStats() {
       // Носильщики по размерам: сколько каких, сумма и сравнение с нормой
       const sz = Object.keys(b.hSizes).map(Number).sort((x, y) => y - x);
       const sum = sz.reduce((t, n) => t + n * b.hSizes[n], 0);
-      let v = sz.length ? sz.map(n => b.hSizes[n] + ' × ' + n).join(' + ') + ' = ' + sum + ' компл.' : 'нет';
+      let v = sz.length ? sz.map(n => b.hSizes[n] + '\u00a0×\u00a0' + n).join(' + ') + '\u00a0=\u00a0' + sum + '\u00a0компл.' : 'нет';
       if (b.hSets) {
         const d = sum - b.hSets;
-        v += ' · норма ' + b.hSets + (d > 0 ? ' (больше на ' + d + ')' : d < 0 ? ' (меньше на ' + (-d) + ')' : ' (ровно)');
+        v += ' · норма ' + b.hSets + (d > 0 ? ' (больше\u00a0на\u00a0' + d + ')' : d < 0 ? ' (меньше\u00a0на\u00a0' + (-d) + ')' : ' (ровно)');
       }
-      fact('Носильщики', v);
+      fact('Носильщики', v); facts.lastChild.className = 'wide';
     } else if (b.hNorm) fact('Норма носильщиков', b.hNorm);
     if (F.some(x => x.id === 'researchers')) {
       const d = el('div'); d.style.cssText = 'display:flex;align-items:center;gap:8px';
