@@ -75,6 +75,7 @@
   #roomMenu select{width:100%;min-height:44px;font:16px Rubik;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:0 8px}
   .rmL{display:block;color:var(--mute);font-size:14px;margin:10px 0 4px}
   .rmR{display:flex;align-items:center;gap:8px;min-height:36px}
+  .rmT{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0;font-size:14px}.rmT button{min-height:36px;font-size:14px}
   .rmR input{width:20px;height:20px;accent-color:var(--energy)}
   #roomMenu .bar button{min-height:40px;font-size:15px}
 </style>
@@ -468,7 +469,8 @@ $('sendCode').addEventListener('click', () => sendToGame($('codeSt')));
 // ---------- Защита от дурака: что именно уйдёт в игру ----------
 const DMODES = { 0: 'не трогать', 1: 'воровство', 2: 'резерв и контейнеры' };
 const showVal = (f, v) => v === undefined ? '—' : f && f.b ? (v ? 'вкл' : 'выкл') : String(v).replace('.', ',');
-const remText = p => !p || !p.mode ? 'не трогать' : 'колония, база ' + p.base + (p.okDev ? ', развивать несмотря на врагов' : p.okCour ? ', курьеры несмотря на врагов' : '');
+const remText = p => !p || !p.mode ? 'не трогать' : 'колония, база ' + p.base + (p.okDev ? ', развивать несмотря на врагов' : p.okCour ? ', курьеры несмотря на врагов' : '') +
+  (p.tun && Object.keys(p.tun).some(k => p.tun[k]) ? ', туннели у источников ' + Object.keys(p.tun).filter(k => p.tun[k]).join('; ') : '');
 function gameState() {
   if (stat && stat.cfg) return { cfg: stat.cfg, ver: stat.ver || '', from: 'game' };
   const r = store.get('colony.rev', null);
@@ -806,10 +808,14 @@ function colLevel(rn) {
   return 'ур. ' + c.st + (c.st === 2 ? ', стройка' : '') + (c.redT ? ', враги видели' : '');
 }
 function roomLabel(rn, ox, oy, s) {
-  const p = REM[rn], text = rn + (p && p.mode ? ' · колония ' + p.base + ' · ' + colLevel(rn) : '');
+  const p = REM[rn];
+  let text = rn + (p && p.mode ? ' · колония ' + p.base + ' · ' + colLevel(rn) : '');
   const fs = Math.max(12, Math.min(16, s * 1.2));
   ctx.font = '600 ' + fs + 'px Rubik, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
-  const w = ctx.measureText(text).width + 12, h = fs + 10;
+  // Не шире своей комнаты: иначе подпись налезает на соседнюю и нажатие открывает не ту
+  const room = 50 * s - 4;
+  if (ctx.measureText(text).width + 12 > room) { while (text.length > rn.length && ctx.measureText(text + '…').width + 12 > room) text = text.slice(0, -1); if (text !== rn) text += '…'; }
+  const w = Math.min(ctx.measureText(text).width + 12, Math.max(room, ctx.measureText(rn).width + 12)), h = fs + 10;
   ctx.fillStyle = 'rgba(13,15,16,.7)'; ctx.fillRect(ox + 2, oy + 2, w, h);
   const k = p && p.mode ? colKind(rn) : '';
   ctx.fillStyle = k === 'red' ? LOOK.enemy : k === 'orange' ? '#ffa04a' : k ? LOOK.energy : LOOK.roomName; ctx.fillText(text, ox + 8, oy + 7);
@@ -991,11 +997,29 @@ function openRoomMenu(l, e) {
     const btn = [];
     if (k === 'red' && c) btn.push('<button class="go" id="rmCour">Разрешить курьеров</button>');
     if (k === 'orange' && c) btn.push('<button class="go" id="rmDev">Развивать дальше</button>');
+    // Туннели: по источникам с контейнером
+    let tun = '';
+    for (const t of (c && c.tun) || []) {
+      if (!t[3]) continue;
+      const key = t[0] + ',' + t[1], ok = !!(p.tun && p.tun[key]);
+      const state = t[4] === 2 ? (ok ? 'туннель есть' : 'туннель не чинится') : t[4] === 1 ? 'туннель строится' : '';
+      let b = '';
+      if (ok && t[4]) b = '<button data-tun="' + key + '" data-v="0">Убрать туннель</button>';
+      else if (!ok && t[4] === 2) b = '<button data-tun="' + key + '" data-v="1">Снова чинить</button>';
+      else if (!ok && t[5]) b = '<button data-tun="' + key + '" data-v="1">Построить туннель (~15 000)</button>';
+      else if (ok) b = '<span class="status">ждёт стройки</span>';
+      if (state || b) tun += '<div class="rmT">Источник ' + key + ': мест ' + t[2] + (state ? ', ' + state : '') + ' ' + b + '</div>';
+    }
+    info += tun;
     btn.push('<button id="rmDrop">Забросить колонию</button>', '<button id="rmClose">Закрыть</button>');
     menu.innerHTML = '<b>' + esc(rn) + '</b>' + info + '<div class="bar" style="margin-top:10px;flex-wrap:wrap">' + btn.join('') + '</div><div class="status" id="rmSt"></div>';
     if ($('rmCour')) $('rmCour').addEventListener('click', () => { p.okCour = c.redT; applyRem(rn); });
     if ($('rmDev')) $('rmDev').addEventListener('click', () => { p.okDev = c.redT; applyRem(rn); });
     $('rmDrop').addEventListener('click', () => { delete REM[rn]; applyRem(rn); });
+    menu.querySelectorAll('button[data-tun]').forEach(bt => bt.addEventListener('click', () => {
+      p.tun = Object.assign({}, p.tun || {}); if (+bt.dataset.v) p.tun[bt.dataset.tun] = 1; else delete p.tun[bt.dataset.tun];
+      applyRem(rn);
+    }));
   }
   $('rmClose').addEventListener('click', () => { menu.style.display = 'none'; });
   menu.style.display = 'block';
