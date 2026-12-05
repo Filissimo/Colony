@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "24",
+ "major": "25",
  "fields": [
   {
    "g": "Рабочие",
@@ -349,8 +349,8 @@
    "g": "Исследователи",
    "id": "researchers",
    "l": "Исследователей",
-   "h": "Тело как у шахтёра. Появляются, когда есть контейнер у контроллера; стоят рядом с ним, берут из него энергию и только улучшают контроллер. Смена заранее, как у шахтёров. 0 — не делать.",
-   "d": 2,
+   "h": "Тело как у шахтёра. Появляются, когда есть контейнер у контроллера; стоят рядом с ним, берут из него энергию и только улучшают контроллер. Смена заранее, как у шахтёров. 0 — не делать. Число можно менять и во вкладке «Сводка».",
+   "d": 3,
    "min": 0,
    "max": 10
   }
@@ -440,7 +440,7 @@
   },
   {
    "t": "Исследователи",
-   "h": "<ul><li>Появляются, когда построен контейнер у контроллера (и в комнате есть носильщики). Их {researchers}, тело как у шахтёра.</li><li>Стоят вплотную к контейнеру контроллера, берут из него энергию и только улучшают контроллер. Энергии нет — ждут (⏳).</li><li>Если новому исследователю не хватает места у контейнера, тот, кто там стоит, шагает на клетку ближе к контроллеру и уступает своё место. Новый берёт энергию из контейнера и передаёт её вперёд. Рабочим исследователи место не уступают.</li><li>Смена заранее, как у шахтёров: спавн + дорога. Спавн бронируется под смену.</li></ul>"
+   "h": "<ul><li>Появляются, когда построен контейнер у контроллера (и в комнате есть носильщики). Их {researchers}, тело как у шахтёра.</li><li>Стоят вплотную к контейнеру контроллера, берут из него энергию и только улучшают контроллер. Энергии нет — ждут (⏳).</li><li><b>Цепочка.</b> Кто вплотную к контейнеру — берёт из него. Каждый передаёт вперёд, тому, у кого меньше двух доз: первый — 5 доз, второй — 4, третий — 3, четвёртый — 2; пятый только получает. Доза — энергия на один тик улучшения. Передача идёт одновременно с улучшением.</li><li><b>Место.</b> Если новому не хватает места у контейнера, цепочка сдвигается к контроллеру: каждый шагает на клетку ближе, не отрываясь от соседа, а новый встаёт на освободившееся место. При многих исследователях они могут обступить контроллер. Рабочим место не уступают.</li><li>Смена заранее, как у шахтёров: спавн + дорога. Спавн бронируется под смену.</li></ul>"
   },
   {
    "t": "Подбор брошенной энергии",
@@ -740,8 +740,26 @@ function workNeed(room, num) {
   return 0;
 }
 
-// Исследователь: стоит у контейнера контроллера, берёт из него энергию и улучшает контроллер.
-// Если второму не хватает места у контейнера, первый шагает на клетку ближе к контроллеру, а второй передаёт ему энергию.
+// Исследователи — цепочкой от контейнера контроллера. Уровень 0 — вплотную к контейнеру, берёт из него.
+// Уровень k передаёт вперёд (уровню k+1) по (5 − k) доз, одновременно с улучшением. Доза — сколько энергии уходит за тик улучшения.
+// Цепочка кончается тем, кто получает 2 дозы.
+const _rlv = {};
+function researcherLevels(room, cont) {
+  const hit = _rlv[room.name];
+  if (hit && hit.t === Game.time) return hit.lv;
+  const rs = room.find(FIND_MY_CREEPS, { filter: o => o.memory.role === 'researcher' && !o.spawning });
+  const lv = {};
+  let front = rs.filter(o => o.pos.isNearTo(cont));
+  front.forEach(o => { lv[o.name] = 0; });
+  for (let k = 1; front.length && k < 10; k++) {
+    const next = rs.filter(o => lv[o.name] === undefined && front.some(f => f.pos.isNearTo(o)));
+    next.forEach(o => { lv[o.name] = k; });
+    front = next;
+  }
+  _rlv[room.name] = { t: Game.time, lv };
+  return lv;
+}
+
 function runResearcher(c, loot) {
   const m = c.memory, room = Game.rooms[m.home] || c.room, cont = roomContainers(room).ctl, ctrl = room.controller;
   if (!cont || !ctrl) { say(c, 'idle'); return; }
@@ -749,38 +767,61 @@ function runResearcher(c, loot) {
   const at = m.spot ? new RoomPosition(m.spot[0], m.spot[1], room.name) : cont.pos;
   if (m.spot ? !c.pos.isEqualTo(at) : !c.pos.isNearTo(cont)) { c.moveTo(at, { reusePath: 20 }); say(c, 'upgrade'); return; }
   grabNear(c, loot);
-  const energy = c.store[RESOURCE_ENERGY], work = c.getActiveBodyparts(WORK);
-  if (c.pos.isNearTo(cont)) {
-    // Тому, кто стоит впереди и не дотягивается до контейнера, — передаём энергию
-    const front = c.pos.findInRange(FIND_MY_CREEPS, 1, { filter: o => o.memory.role === 'researcher' && !o.pos.isNearTo(cont) &&
-      o.store.getFreeCapacity() >= o.getActiveBodyparts(WORK) * 2 })[0];
-    if (front && energy > work) c.transfer(front, RESOURCE_ENERGY, Math.min(energy - work, front.store.getFreeCapacity()));
-    else if (energy < c.store.getCapacity() / 2 && cont.store[RESOURCE_ENERGY] > 0) c.withdraw(cont, RESOURCE_ENERGY);
+  const energy = c.store[RESOURCE_ENERGY], dose = c.getActiveBodyparts(WORK) * UPGRADE_CONTROLLER_POWER;
+  const k = researcherLevels(room, cont)[c.name];
+  let passed = false;
+  if (k !== undefined && 5 - k >= 2) {
+    // Вперёд — тому, у кого энергии меньше двух доз
+    const fwd = c.pos.findInRange(FIND_MY_CREEPS, 1, { filter: o => o.memory.role === 'researcher' &&
+      researcherLevels(room, cont)[o.name] === k + 1 && o.store[RESOURCE_ENERGY] < o.getActiveBodyparts(WORK) * UPGRADE_CONTROLLER_POWER * 2 })
+      .sort((x, y) => x.store[RESOURCE_ENERGY] - y.store[RESOURCE_ENERGY])[0];
+    if (fwd) {
+      const amount = Math.min(fwd.getActiveBodyparts(WORK) * UPGRADE_CONTROLLER_POWER * (5 - k), fwd.store.getFreeCapacity(), energy - dose);
+      if (amount > 0 && c.transfer(fwd, RESOURCE_ENERGY, amount) === OK) passed = true;
+    }
   }
+  // Кто у контейнера — добирает из него (в тик передачи не берём: на всякий случай не смешиваем)
+  if (k === 0 && !passed && energy < c.store.getCapacity() / 2 && cont.store[RESOURCE_ENERGY] > 0) c.withdraw(cont, RESOURCE_ENERGY);
   if (energy > 0) { if (c.upgradeController(ctrl) === OK) m.wk = true; say(c, 'upgrade'); }
   else say(c, 'wait');
 }
 
+// Место: свободное вплотную к контейнеру; если нет — цепочка сдвигается к контроллеру, не разрываясь
 function researcherSpot(c, room, cont, ctrl) {
   const others = Object.values(Game.creeps).filter(o => o.memory.role === 'researcher' && o.name !== c.name && o.memory.spot);
   const taken = new Set(others.map(o => o.memory.spot[0] * 50 + o.memory.spot[1]));
-  const free = (x, y) => walkable(room, x, y) && !taken.has(x * 50 + y);
-  // 1. Свободное место вплотную к контейнеру, откуда достаём до контроллера
+  const free = (x, y) => walkable(room, x, y) && !taken.has(x * 50 + y) && !room.lookForAt(LOOK_CREEPS, x, y).some(o => o.memory.role !== 'researcher');
   for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
     const x = cont.pos.x + dx, y = cont.pos.y + dy;
     if ((dx || dy) && ctrl.pos.getRangeTo(x, y) <= 3 && free(x, y)) return [x, y];
   }
-  // 2. Мест нет — просим того, кто у контейнера, шагнуть на клетку ближе к контроллеру и встаём на его место
+  // Сдвиг: исследователь шагает на свободную клетку ближе к контроллеру рядом со своим местом,
+  // а если её нет — сначала сдвигается тот, кто впереди него. Место ушедшего занимает идущий следом.
+  const byPos = {};
+  others.forEach(o => { byPos[o.memory.spot[0] * 50 + o.memory.spot[1]] = o; });
+  const push = (o, depth) => {
+    const [ox, oy] = o.memory.spot, here = ctrl.pos.getRangeTo(ox, oy);
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const x = ox + dx, y = oy + dy;
+      if ((dx || dy) && ctrl.pos.getRangeTo(x, y) < here && ctrl.pos.getRangeTo(x, y) >= 1 && free(x, y)) {
+        delete byPos[ox * 50 + oy]; taken.delete(ox * 50 + oy); taken.add(x * 50 + y);
+        o.memory.spot = [x, y]; return [ox, oy];
+      }
+    }
+    if (depth > 8) return null;
+    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+      const f = byPos[(ox + dx) * 50 + (oy + dy)];
+      if (!f || f === o || ctrl.pos.getRangeTo(ox + dx, oy + dy) >= here) continue;
+      const freed = push(f, depth + 1);
+      if (freed) { o.memory.spot = freed; return [ox, oy]; }
+    }
+    return null;
+  };
   for (const o of others) {
     const [ox, oy] = o.memory.spot;
     if (Math.max(Math.abs(ox - cont.pos.x), Math.abs(oy - cont.pos.y)) > 1) continue;
-    for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
-      const x = ox + dx, y = oy + dy;
-      if (!(dx || dy) || ctrl.pos.getRangeTo(x, y) >= ctrl.pos.getRangeTo(ox, oy) || !free(x, y)) continue;
-      if (room.lookForAt(LOOK_CREEPS, x, y).length) continue;
-      o.memory.spot = [x, y];
-      return [ox, oy];
-    }
+    const freed = push(o, 0);
+    if (freed) return freed;
   }
   return null;
 }

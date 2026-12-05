@@ -98,6 +98,11 @@
 <section class="panel" id="p-stats"><div class="wrap page">
   <h2>Сводка</h2>
   <p class="lead" id="statSt">Жду данных…</p>
+  <div class="bar" id="resCtl" style="margin:0 0 18px;display:none">
+    <span>Исследователей на базу:</span>
+    <button id="resMinus" aria-label="Меньше">−</button><b id="resN" style="min-width:2ch;text-align:center;font-size:20px;color:var(--energy)"></b><button id="resPlus" aria-label="Больше">+</button>
+    <button class="go" id="resSend">Отправить в игру</button><span class="status" id="resSt"></span>
+  </div>
   <div class="tiles" id="tiles"></div>
   <div id="bases"></div>
 </div></section>
@@ -338,6 +343,21 @@ function renderRules() {
   $('rules').innerHTML = RULES.map(r => '<div class="stage"><h3>' + fill(r.t) + '</h3>' + fill(r.h) + '</div>').join('');
 }
 $('subtabs').addEventListener('click', e => { const b = e.target.closest('button[data-g]'); if (!b) return; subTab = b.dataset.g; store.set('colony.subtab', subTab); renderForm(); });
+// ---------- Исследователи прямо из «Сводки» ----------
+function renderResCtl() {
+  const f = F.find(x => x.id === 'researchers');
+  $('resCtl').style.display = f ? 'flex' : 'none';
+  if (f) $('resN').textContent = S.researchers;
+}
+function setResearchers(d) {
+  const f = F.find(x => x.id === 'researchers'); if (!f) return;
+  S.researchers = Math.min(f.max, Math.max(f.min, S.researchers + d));
+  save(); renderForm(); build(); renderResCtl(); $('resSt').textContent = 'Не забудь отправить в игру';
+}
+$('resMinus').addEventListener('click', () => setResearchers(-1));
+$('resPlus').addEventListener('click', () => setResearchers(1));
+$('resSend').addEventListener('click', () => sendToGame($('resSt')));
+
 // ---------- Загрузка colony.js ----------
 async function loadColony() {
   try {
@@ -351,7 +371,7 @@ async function loadColony() {
     if (head.say) { SAY = head.say; renderEmo(); }
     RULES = head.rules || [];
     S = clean(store.get(KEY, {}));
-    renderForm(); build(); showAge();
+    renderForm(); build(); showAge(); renderResCtl();
   } catch (e) {
     const msg = 'Не удалось загрузить код колонии: ' + e.message + '. Проверь, что colony.js лежит в репозитории рядом с index.html.';
     $('code').value = msg; $('groups').textContent = msg; $('rules').textContent = msg;
