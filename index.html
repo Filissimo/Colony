@@ -175,7 +175,7 @@
 const CFG = /*CFG*/;
 const CODE_VER = '/*VER*/';
 
-const SAY = { harvest: '⛏', fill: '🪂', build: '⚒', repair: '🔧', upgrade: '🔬', idle: '❓' };
+const SAY = { harvest: '⛏', fill: '🪂', build: '⚒', repair: '🔧', upgrade: '🔬', idle: '❓', take: '🚚', haul: '🚛', stash: '💼' };
 const MEM_VER = 1;
 
 module.exports.loop = function () {
@@ -190,16 +190,26 @@ module.exports.loop = function () {
   }
   numberSpawns();
 
-  // Один проход: считаем рабочих по базам и по источникам
-  const workers = {};
+  // Один проход: считаем крипов по базам, шахтёров по контейнерам и брони носильщиков
+  const info = {};
   const srcLoad = {};
+  const res = { take: {}, give: {} };
+  const baseInfo = home => info[home] || (info[home] = { workers: 0, haulers: 0, haulersOut: 0, miners: {} });
   for (const name in Game.creeps) {
     const c = Game.creeps[name];
     const m = c.memory;
     if (!m.role) { m.role = 'worker'; m.home = c.room.name; }
+    const b = baseInfo(m.home);
     if (m.role === 'worker') {
-      workers[m.home] = (workers[m.home] || 0) + 1;
+      b.workers++;
       if (m.src) srcLoad[m.src] = (srcLoad[m.src] || 0) + 1;
+    } else if (m.role === 'hauler') {
+      b.haulers++;
+      if (!c.spawning) b.haulersOut++;
+      if (m.take) res.take[m.take.id] = (res.take[m.take.id] || 0) + m.take.a;
+      if (m.give) res.give[m.give.id] = (res.give[m.give.id] || 0) + m.give.a;
+    } else if (m.role === 'miner') {
+      (b.miners[m.cid] = b.miners[m.cid] || []).push(c.spawning ? CREEP_LIFE_TIME : c.ticksToLive);
     }
   }
 
@@ -208,13 +218,16 @@ module.exports.loop = function () {
     const s = Game.spawns[name];
     (bases[s.room.name] = bases[s.room.name] || []).push(s);
   }
-  for (const roomName in bases) runBase(Game.rooms[roomName], bases[roomName], workers[roomName] || 0);
+  for (const roomName in bases) runBase(Game.rooms[roomName], bases[roomName], baseInfo(roomName));
 
   for (const name in Game.creeps) {
     const c = Game.creeps[name];
     if (c.spawning) continue;
     trackStep(c);
-    if (c.memory.role === 'worker') runWorker(c, srcLoad);
+    const role = c.memory.role;
+    if (role === 'worker') runWorker(c, srcLoad, baseInfo(c.memory.home));
+    else if (role === 'miner') runMiner(c);
+    else if (role === 'hauler') runHauler(c, res);
   }
 
   if (Game.time % 100 === 0) cleanHeat();
@@ -223,6 +236,26 @@ module.exports.loop = function () {
     if (Game.time % CFG.mapEvery === 0) writeMap();
   }
 };
+
+// ---------- Контейнеры комнаты (считаются раз в тик) ----------
+
+const _conts = {};
+function roomContainers(room) {
+  const hit = _conts[room.name];
+  if (hit && hit.t === Game.time) return hit;
+  const all = room.find(FIND_STRUCTURES, { filter: s => s.structureType === STRUCTURE_CONTAINER });
+  const sources = room.find(FIND_SOURCES);
+  const src = {}, srcList = [];
+  for (const s of sources) {
+    const c = all.find(c => c.pos.getRangeTo(s) <= 2);
+    if (c) { src[s.id] = c; srcList.push(c); }
+  }
+  const ctrl = room.controller;
+  const ctl = ctrl ? all.find(c => !srcList.includes(c) && c.pos.getRangeTo(ctrl) <= 4) || null : null;
+  return (_conts[room.name] = { t: Game.time, all, sources, src, srcList, ctl });
+}
+
+function fillOf(c) { return c.store[RESOURCE_ENERGY] / (c.store.getCapacity(RESOURCE_ENERGY) || 1); }
 
 // ---------- Базы ----------
 
@@ -234,17 +267,78 @@ function numberSpawns() {
   }
 }
 
-function runBase(room, spawns, count) {
+function runBase(room, spawns, b) {
+  if (Game.time % 10 === 0) placeBuildings(room, spawns[0]);
+  const cc = roomContainers(room);
+  const mem = Memory.rooms[room.name] || (Memory.rooms[room.name] = {});
+  const haulerStage = cc.all.length >= 2;
+  if (haulerStage) updateHaulerNorm(mem, cc, b);
+
   const spawn = spawns.find(s => !s.spawning);
-  if (spawn && count < CFG.maxWorkers) {
-    const small = count <= CFG.smallUntil;
-    const body = workerBody(small ? room.energyAvailable : room.energyCapacityAvailable);
-    if (body && bodyCost(body) <= room.energyAvailable) {
-      const name = 'w' + spawn.memory.num + '_' + Game.time.toString(36);
-      spawn.spawnCreep(body, name, { memory: { role: 'worker', home: room.name } });
-    }
+  if (!spawn) return;
+  const num = spawn.memory.num;
+  const make = (body, prefix, memory) => {
+    if (bodyCost(body) > room.energyAvailable) return;
+    spawn.spawnCreep(body, prefix + num + '_' + Game.time.toString(36), { memory: Object.assign({ home: room.name }, memory) });
+  };
+
+  // 1. Не осталось ни рабочих, ни носильщиков — спасаем колонию маленьким рабочим
+  if (b.workers === 0 && b.haulers === 0) {
+    const body = workerBody(room.energyAvailable);
+    if (body) make(body, 'w', { role: 'worker' });
+    return;
   }
-  if (CFG.autoExtensions && Game.time % 10 === 0) placeExtensions(room, spawns[0]);
+
+  // 2. Шахтёры: смена заранее, с учётом спавна и дороги до места
+  let reserve = Infinity; // через сколько тиков спавн понадобится шахтёру
+  const mBody = minerBody(room.energyCapacityAvailable);
+  for (const src of cc.sources) {
+    const c = cc.src[src.id];
+    if (!c) continue;
+    const lead = mBody.length * CREEP_SPAWN_TIME + travelTicks(mem, spawn, c, mBody);
+    const ttls = (b.miners[c.id] || []).slice().sort((x, y) => y - x).slice(0, CFG.minersPerSource);
+    const due = ttls.length < CFG.minersPerSource ? 0 : ttls[ttls.length - 1] - lead;
+    if (due <= 0) { make(mBody, 'm', { role: 'miner', cid: c.id, sid: src.id }); return; }
+    reserve = Math.min(reserve, due);
+  }
+  const fits = body => body.length * CREEP_SPAWN_TIME < reserve; // успеет отспавниться до смены шахтёра
+
+  // 3. Носильщики
+  if (haulerStage && b.haulers < mem.hNorm) {
+    const body = haulerBody(room.energyCapacityAvailable);
+    if (body && fits(body)) make(body, 'h', { role: 'hauler' });
+    return;
+  }
+
+  // 4. Рабочие
+  let norm = haulerStage ? CFG.workersWithHaulers : CFG.maxWorkers;
+  if (cc.all.length) {
+    let have = 0, cap = 0;
+    for (const c of cc.all) { have += c.store[RESOURCE_ENERGY]; cap += c.store.getCapacity(RESOURCE_ENERGY); }
+    if (cap && have / cap * 100 > CFG.extraWorkerPct) norm++; // один лишний, помочь потратить
+  }
+  if (b.workers < norm) {
+    const small = b.workers <= CFG.smallUntil;
+    const body = workerBody(small ? room.energyAvailable : room.energyCapacityAvailable);
+    if (body && fits(body)) make(body, 'w', { role: 'worker' });
+  }
+}
+
+// Норма носильщиков своя у каждой комнаты
+function updateHaulerNorm(mem, cc, b) {
+  if (mem.hNorm === undefined || mem.hNorm < CFG.haulerMin) mem.hNorm = CFG.haulerMin;
+  if (!cc.srcList.length) return;
+  const fills = cc.srcList.map(c => fillOf(c) * 100);
+  if (fills.some(f => f > CFG.haulerUpPct)) {
+    mem.hDown = 0; // отсчёт на уменьшение сбрасывается
+    if (b.haulersOut >= mem.hNorm && Game.time - (mem.hLastNew || 0) >= CFG.haulerUpWait) mem.hNorm++;
+    return;
+  }
+  if (fills.every(f => f < CFG.haulerDownPct)) mem.hDown = (mem.hDown || 0) + 1; // в зоне покоя — пауза
+  if ((mem.hDown || 0) >= CFG.haulerDownTicks) {
+    if (mem.hNorm > CFG.haulerMin) mem.hNorm--;
+    mem.hDown = 0;
+  }
 }
 
 function workerBody(energy) {
@@ -255,50 +349,115 @@ function workerBody(energy) {
   return body;
 }
 
+function haulerBody(energy) {
+  const n = Math.min(Math.floor(energy / 100), CFG.haulerMaxSets, 25);
+  if (n < 1) return null;
+  const body = [];
+  for (let i = 0; i < n; i++) body.push(CARRY, MOVE);
+  return body;
+}
+
+// Как в старом коде: 4 WORK, 2 CARRY, 1 MOVE, а если хватает энергии — 2 MOVE
+function minerBody(energy) {
+  return energy >= 600 ? [WORK, WORK, WORK, WORK, CARRY, CARRY, MOVE, MOVE] : [WORK, WORK, WORK, WORK, CARRY, CARRY, MOVE];
+}
+
 function bodyCost(body) {
   let sum = 0;
   for (const p of body) sum += BODYPART_COST[p];
   return sum;
 }
 
+// Сколько тиков шахтёр идёт от спавна до контейнера (путь считается один раз)
+function travelTicks(mem, spawn, cont, body) {
+  const t = mem.travel || (mem.travel = {});
+  if (!t[cont.id]) {
+    const r = PathFinder.search(spawn.pos, { pos: cont.pos, range: 1 }, pathOpts());
+    t[cont.id] = [r.cost, r.path.length];
+  }
+  const [cost, steps] = t[cont.id];
+  const work = body.filter(p => p !== MOVE && p !== CARRY).length, move = body.filter(p => p === MOVE).length;
+  return Math.max(steps, Math.ceil(cost * work / (2 * move)));
+}
+
+// ---------- Пути: как ходят крипы — равнина 2, болото 10, дорога 1 ----------
+
+function pathOpts() {
+  const cache = {};
+  return {
+    plainCost: 2, swampCost: 10, maxRooms: 1,
+    roomCallback: rn => {
+      if (cache[rn]) return cache[rn];
+      const room = Game.rooms[rn];
+      if (!room) return;
+      const m = new PathFinder.CostMatrix();
+      for (const s of room.find(FIND_STRUCTURES)) {
+        if (s.structureType === STRUCTURE_ROAD) m.set(s.pos.x, s.pos.y, 1);
+        else if (s.structureType !== STRUCTURE_CONTAINER && !(s.structureType === STRUCTURE_RAMPART && s.my)) m.set(s.pos.x, s.pos.y, 255);
+      }
+      return (cache[rn] = m);
+    }
+  };
+}
+
 // ---------- Рабочий ----------
 
-function runWorker(c, srcLoad) {
+function runWorker(c, srcLoad, b) {
   const m = c.memory;
   const energy = c.store[RESOURCE_ENERGY];
   if (m.full && energy === 0) { m.full = false; m.task = null; }
-  else if (!m.full && c.store.getFreeCapacity() === 0) { m.full = true; m.task = null; }
+  else if (!m.full && c.store.getFreeCapacity() === 0) { m.full = true; m.task = null; m.take = null; }
 
   if (!m.full) {
-    let src = Game.getObjectById(m.src);
-    if (!src) {
-      src = pickSource(c, srcLoad);
-      if (!src) return;
-      m.src = src.id;
+    const home = Game.rooms[m.home] || c.room;
+    const cc = roomContainers(home);
+    // Сначала — ближайший контейнер с энергией
+    let t = m.take ? Game.getObjectById(m.take) : null;
+    if (t && t.store[RESOURCE_ENERGY] === 0) t = null;
+    if (!t) {
+      t = c.pos.findClosestByRange(cc.all.filter(x => x.store[RESOURCE_ENERGY] >= 50));
+      m.take = t ? t.id : null;
     }
-    if (src.energy === 0 && energy > 0) {
-      m.full = true; m.task = null; // источник пуст: несём то, что уже есть
-    } else {
+    if (t) {
+      const r = c.withdraw(t, RESOURCE_ENERGY);
+      if (r === OK) { m.wk = true; m.take = null; }
+      else if (r === ERR_NOT_IN_RANGE) c.moveTo(t, { reusePath: 20 });
+      say(c, 'take');
+      return;
+    }
+    // Иначе копаем сами — но только у источника, где нет шахтёров
+    let src = Game.getObjectById(m.src);
+    if (src && hasMiners(cc, src, b)) src = null;
+    if (!src) {
+      src = pickSource(c, srcLoad, cc, b);
+      m.src = src ? src.id : null;
+    }
+    if (src && !(src.energy === 0 && energy > 0)) {
       const r = c.harvest(src);
       if (r === OK) m.wk = true;
       else if (r === ERR_NOT_IN_RANGE) c.moveTo(src, { reusePath: 20 });
-      c.say(SAY.harvest);
+      say(c, 'harvest');
       return;
     }
+    if (energy === 0) { say(c, 'idle'); return; }
+    m.full = true; m.task = null; // взять негде: несём то, что уже есть
   }
 
+  // Пока носильщиков меньше двух, рабочие сами наполняют спавн и экстеншены
+  const canFill = b.haulersOut < 2;
   let t = m.task ? Game.getObjectById(m.tid) : null;
   if (t && !stillValid(m.task, t)) t = null;
+  if (t && m.task === 'fill' && !canFill) t = null;
   // Спавн и экстеншены важнее всего: раз в 10 тиков проверяем, не пора ли их наполнить
-  if (t && m.task !== 'fill' && Game.time % 10 === 0 &&
+  if (t && canFill && m.task !== 'fill' && Game.time % 10 === 0 &&
       c.room.energyAvailable < c.room.energyCapacityAvailable) t = null;
   if (!t) {
-    const pick = pickTask(c);
+    const pick = pickTask(c, canFill);
     m.task = pick.task;
     m.tid = pick.t ? pick.t.id : null;
     t = pick.t;
   }
-  if (!t) { c.say(SAY.idle); return; }
+  if (!t) { say(c, 'idle'); return; }
 
   let r;
   if (m.task === 'fill') r = c.transfer(t, RESOURCE_ENERGY);
@@ -307,8 +466,10 @@ function runWorker(c, srcLoad) {
   else r = c.upgradeController(t);
   if (r === OK) m.wk = true;
   else if (r === ERR_NOT_IN_RANGE) c.moveTo(t, { reusePath: 20, range: m.task === 'fill' ? 1 : 3 });
-  c.say(SAY[m.task]);
+  say(c, m.task);
 }
+
+function say(c, key) { c.memory.s = key; c.say(SAY[key]); }
 
 function stillValid(task, t) {
   if (task === 'fill') return t.store.getFreeCapacity(RESOURCE_ENERGY) > 0;
@@ -316,9 +477,9 @@ function stillValid(task, t) {
   return true;
 }
 
-function pickTask(c) {
+function pickTask(c, canFill) {
   const room = c.room;
-  if (room.energyAvailable < room.energyCapacityAvailable) {
+  if (canFill && room.energyAvailable < room.energyCapacityAvailable) {
     const t = c.pos.findClosestByRange(FIND_MY_STRUCTURES, { filter: s =>
       (s.structureType === STRUCTURE_SPAWN || s.structureType === STRUCTURE_EXTENSION) &&
       s.store.getFreeCapacity(RESOURCE_ENERGY) > 0 });
@@ -335,10 +496,15 @@ function pickTask(c) {
   return { task: null, t: null };
 }
 
-function pickSource(c, srcLoad) {
-  const home = Game.rooms[c.memory.home] || c.room;
+function hasMiners(cc, src, b) {
+  const c = cc.src[src.id];
+  return !!(c && b.miners[c.id] && b.miners[c.id].length);
+}
+
+function pickSource(c, srcLoad, cc, b) {
   let best = null, bestLoad = Infinity;
-  for (const s of home.find(FIND_SOURCES)) {
+  for (const s of cc.sources) {
+    if (hasMiners(cc, s, b)) continue;
     const load = srcLoad[s.id] || 0;
     if (load < bestLoad) { best = s; bestLoad = load; }
   }
@@ -346,13 +512,192 @@ function pickSource(c, srcLoad) {
   return best;
 }
 
-// ---------- Экстеншены шахматкой вокруг спавна ----------
+// ---------- Шахтёр: стоит между источником и своим контейнером ----------
 
-function placeExtensions(room, spawn) {
+function runMiner(c) {
+  const m = c.memory;
+  const cont = Game.getObjectById(m.cid), src = Game.getObjectById(m.sid);
+  if (!cont || !src) { say(c, 'idle'); return; }
+  if (!m.spot) m.spot = pickSpot(c, cont, src);
+  if (m.spot) {
+    if (c.pos.x !== m.spot[0] || c.pos.y !== m.spot[1] || c.pos.roomName !== src.pos.roomName) {
+      c.moveTo(new RoomPosition(m.spot[0], m.spot[1], src.pos.roomName), { reusePath: 20 });
+      say(c, 'harvest');
+      return;
+    }
+  } else if (!c.pos.isNearTo(src)) { c.moveTo(src, { reusePath: 20 }); say(c, 'harvest'); return; }
+
+  const energy = c.store[RESOURCE_ENERGY];
+  // Свой контейнер чинит сам
+  if (energy > 0 && cont.hits < cont.hitsMax * CFG.repairPercent / 100) {
+    if (c.repair(cont) === OK) m.wk = true;
+    say(c, 'repair');
+    return;
+  }
+  const work = c.getActiveBodyparts(WORK);
+  if (c.harvest(src) === OK) m.wk = true;
+  if (energy > 0 && c.store.getFreeCapacity() <= work * HARVEST_POWER) {
+    c.transfer(cont, RESOURCE_ENERGY);
+    say(c, 'stash');
+  } else say(c, 'harvest');
+}
+
+// Место шахтёра: рядом и с источником, и с контейнером, не занятое другим шахтёром
+function pickSpot(c, cont, src) {
+  const taken = new Set();
+  for (const name in Game.creeps) {
+    const o = Game.creeps[name].memory;
+    if (o.role === 'miner' && o.cid === c.memory.cid && o.spot && name !== c.name) taken.add(o.spot[0] * 50 + o.spot[1]);
+  }
+  const terrain = src.room.getTerrain();
+  for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
+    const x = src.pos.x + dx, y = src.pos.y + dy;
+    if ((!dx && !dy) || Math.max(Math.abs(x - cont.pos.x), Math.abs(y - cont.pos.y)) > 1) continue;
+    if (terrain.get(x, y) & TERRAIN_MASK_WALL || taken.has(x * 50 + y)) continue;
+    return [x, y];
+  }
+  return null;
+}
+
+// ---------- Носильщик ----------
+
+function runHauler(c, res) {
+  const m = c.memory;
+  const home = Game.rooms[m.home] || c.room;
+  const hm = Memory.rooms[m.home] || (Memory.rooms[m.home] = {});
+  if (!m.out) { m.out = Game.time; hm.hLastNew = Game.time; } // отъехал от спавна
+  const cc = roomContainers(home);
+  const energy = c.store[RESOURCE_ENERGY];
+  if (m.full && energy === 0) { m.full = false; m.give = null; }
+  else if (!m.full && c.store.getFreeCapacity() === 0) { m.full = true; m.take = null; }
+
+  if (!m.full) {
+    let t = m.take ? Game.getObjectById(m.take.id) : null;
+    if (t && t.store[RESOURCE_ENERGY] === 0) { t = null; m.take = null; }
+    if (!t) {
+      // Берём из самого полного, с учётом того, что уже забронировали другие
+      let best = null, bestLeft = 0;
+      for (const x of cc.all) {
+        const left = x.store[RESOURCE_ENERGY] - (res.take[x.id] || 0);
+        if (left > bestLeft) { best = x; bestLeft = left; }
+      }
+      if (best) {
+        const a = Math.min(c.store.getFreeCapacity(), bestLeft);
+        m.take = { id: best.id, a: a };
+        res.take[best.id] = (res.take[best.id] || 0) + a;
+        t = best;
+      }
+    }
+    if (t) {
+      const r = c.withdraw(t, RESOURCE_ENERGY);
+      if (r === OK) { m.wk = true; m.from = t.id; m.take = null; }
+      else if (r === ERR_NOT_IN_RANGE) c.moveTo(t, { reusePath: 20 });
+      say(c, 'take');
+      return;
+    }
+    if (energy === 0) { say(c, 'idle'); return; }
+    m.full = true; // взять негде: развезём то, что есть
+  }
+
+  let g = m.give ? Game.getObjectById(m.give.id) : null;
+  if (g && g.store.getFreeCapacity(RESOURCE_ENERGY) === 0) { g = null; m.give = null; }
+  if (!g) {
+    const room = c.room;
+    const room2 = (x) => x.store.getFreeCapacity(RESOURCE_ENERGY) - (res.give[x.id] || 0);
+    // Сначала спавн и экстеншены
+    g = c.pos.findClosestByRange(FIND_MY_STRUCTURES, { filter: s =>
+      (s.structureType === STRUCTURE_SPAWN || s.structureType === STRUCTURE_EXTENSION) && room2(s) > 0 });
+    // Потом — самый пустой контейнер, с учётом того, что туда уже везут
+    if (!g) {
+      let best = null, bestHave = Infinity;
+      for (const x of cc.all) {
+        if (room2(x) <= 0) continue;
+        const have = x.store[RESOURCE_ENERGY] + (res.give[x.id] || 0);
+        if (have < bestHave) { best = x; bestHave = have; }
+      }
+      g = best;
+    }
+    if (g) {
+      const a = Math.min(energy, room2(g));
+      m.give = { id: g.id, a: a };
+      res.give[g.id] = (res.give[g.id] || 0) + a;
+    }
+  }
+  if (!g) { say(c, 'idle'); return; }
+  const r = c.transfer(g, RESOURCE_ENERGY);
+  const isCont = g.structureType === STRUCTURE_CONTAINER;
+  if (r === OK) {
+    m.wk = true; m.give = null;
+    // Вернул в тот же контейнер — значит, носильщиков с избытком: приближаем уменьшение
+    if (isCont && g.id === m.from) hm.hDown = (hm.hDown || 0) + CFG.samePenalty;
+  } else if (r === ERR_NOT_IN_RANGE) c.moveTo(g, { reusePath: 20 });
+  say(c, isCont ? 'haul' : 'fill');
+}
+
+// ---------- Большие постройки: по одной и только когда в комнате нет стройки ----------
+
+function placeBuildings(room, spawn) {
   const ctrl = room.controller;
   if (!ctrl || !ctrl.my) return;
-  // Большие постройки — только когда в комнате нет ни одной стройплощадки, и по одной
   if (room.find(FIND_MY_CONSTRUCTION_SITES).length > 0) return;
+  if (CFG.autoExtensions && placeExtension(room, spawn, ctrl)) return;
+  if (room.energyCapacityAvailable >= CFG.containerFromCap) placeContainer(room, spawn, ctrl);
+}
+
+function placeContainer(room, spawn, ctrl) {
+  const cc = roomContainers(room);
+  if (cc.all.length >= (CONTROLLER_STRUCTURES[STRUCTURE_CONTAINER][ctrl.level] || 0)) return;
+  const terrain = room.getTerrain();
+  const ok = (x, y) => x >= 1 && y >= 1 && x <= 48 && y <= 48 && !(terrain.get(x, y) & TERRAIN_MASK_WALL);
+  const solid = (x, y) => room.lookForAt(LOOK_STRUCTURES, x, y).some(s =>
+    s.structureType !== STRUCTURE_ROAD && s.structureType !== STRUCTURE_CONTAINER && s.structureType !== STRUCTURE_RAMPART);
+  const freeTile = (x, y) => ok(x, y) && !room.lookForAt(LOOK_STRUCTURES, x, y).some(s => s.structureType !== STRUCTURE_ROAD);
+  const opts = pathOpts();
+
+  // У источника: через клетку от него, с местами для шахтёров, ближе к спавну по пути
+  for (const src of cc.sources) {
+    if (cc.src[src.id]) continue;
+    let best = null, bestCost = Infinity;
+    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== 2) continue;
+      const x = src.pos.x + dx, y = src.pos.y + dy;
+      if (!freeTile(x, y)) continue;
+      let spots = 0;
+      for (let ax = -1; ax <= 1; ax++) for (let ay = -1; ay <= 1; ay++) {
+        const sx = src.pos.x + ax, sy = src.pos.y + ay;
+        if ((ax || ay) && Math.max(Math.abs(sx - x), Math.abs(sy - y)) <= 1 && ok(sx, sy) && !solid(sx, sy)) spots++;
+      }
+      if (spots < CFG.minersPerSource) continue;
+      const r = PathFinder.search(spawn.pos, { pos: new RoomPosition(x, y, room.name), range: 1 }, opts);
+      if (!r.incomplete && r.cost < bestCost) { best = [x, y]; bestCost = r.cost; }
+    }
+    if (best) { buildContainer(room, best); return; }
+  }
+
+  // У контроллера: от 2 до 4 клеток, как можно ближе по пути к контейнеру у источника
+  if (!cc.ctl && cc.srcList.length) {
+    let best = null, bestCost = Infinity;
+    const goals = cc.srcList.map(c => ({ pos: c.pos, range: 1 }));
+    for (let dx = -4; dx <= 4; dx++) for (let dy = -4; dy <= 4; dy++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 2) continue;
+      const x = ctrl.pos.x + dx, y = ctrl.pos.y + dy;
+      if (!freeTile(x, y) || cc.sources.some(s => s.pos.getRangeTo(x, y) <= 2)) continue;
+      const r = PathFinder.search(new RoomPosition(x, y, room.name), goals, opts);
+      if (!r.incomplete && r.cost < bestCost) { best = [x, y]; bestCost = r.cost; }
+    }
+    if (best) buildContainer(room, best);
+  }
+}
+
+function buildContainer(room, [x, y]) {
+  const roads = room.lookForAt(LOOK_STRUCTURES, x, y).filter(s => s.structureType === STRUCTURE_ROAD);
+  if (roads.length) { roads.forEach(s => s.destroy()); return; } // дорогу убрали, контейнер поставим в следующий раз
+  room.createConstructionSite(x, y, STRUCTURE_CONTAINER);
+}
+
+// ---------- Экстеншены шахматкой вокруг спавна ----------
+
+function placeExtension(room, spawn, ctrl) {
   const max = CONTROLLER_STRUCTURES[STRUCTURE_EXTENSION][ctrl.level] || 0;
   const taken = new Set();
   let have = 0;
@@ -360,17 +705,13 @@ function placeExtensions(room, spawn) {
     if (s.structureType === STRUCTURE_EXTENSION || s.structureType === STRUCTURE_SPAWN) taken.add(s.pos.x * 50 + s.pos.y);
     if (s.structureType === STRUCTURE_EXTENSION) have++;
   }
-  for (const s of room.find(FIND_MY_CONSTRUCTION_SITES)) {
-    if (s.structureType === STRUCTURE_EXTENSION) { taken.add(s.pos.x * 50 + s.pos.y); have++; }
-  }
-  let need = Math.min(max - have, 1);
-  if (need <= 0) return;
+  if (have >= max) return false;
   const terrain = room.getTerrain();
   const keepClear = room.find(FIND_SOURCES).map(s => s.pos).concat([ctrl.pos]);
   const sx = spawn.pos.x, sy = spawn.pos.y;
-  for (let r = 1; r <= 12 && need > 0; r++) {
-    for (let dx = -r; dx <= r && need > 0; dx++) {
-      for (let dy = -r; dy <= r && need > 0; dy++) {
+  for (let r = 1; r <= 12; r++) {
+    for (let dx = -r; dx <= r; dx++) {
+      for (let dy = -r; dy <= r; dy++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || (dx + dy) % 2 !== 0) continue;
         const x = sx + dx, y = sy + dy;
         if (x < 2 || y < 2 || x > 47 || y > 47) continue;
@@ -379,16 +720,16 @@ function placeExtensions(room, spawn) {
         // ставим только по диагонали к уже стоящему экстеншену или спавну
         if (!(taken.has(i - 51) || taken.has(i - 49) || taken.has(i + 49) || taken.has(i + 51))) continue;
         if (keepClear.some(p => p.getRangeTo(x, y) <= 1)) continue;
-        if (room.lookForAt(LOOK_CONSTRUCTION_SITES, x, y).length) continue;
         const st = room.lookForAt(LOOK_STRUCTURES, x, y);
         if (st.length) {
           for (const s of st) if (s.structureType === STRUCTURE_ROAD) s.destroy();
           continue; // дорогу убрали, экстеншен поставим в следующий раз
         }
-        if (room.createConstructionSite(x, y, STRUCTURE_EXTENSION) === OK) { taken.add(i); need--; }
+        if (room.createConstructionSite(x, y, STRUCTURE_EXTENSION) === OK) return true;
       }
     }
   }
+  return false;
 }
 
 // ---------- Дороги там, где крипы ходят чаще ----------
@@ -450,11 +791,7 @@ function bodyStr(c) {
   return s;
 }
 
-function taskOf(c) {
-  const m = c.memory;
-  if (m.role !== 'worker') return '';
-  return m.full ? (m.task || 'idle') : 'harvest';
-}
+function taskOf(c) { return c.memory.s || ''; }
 
 function makeStats() {
   const roles = {};
@@ -482,6 +819,8 @@ function makeStats() {
       energy: room.energyAvailable, energyCap: room.energyCapacityAvailable,
       ext: ext, extMax: CONTROLLER_STRUCTURES[STRUCTURE_EXTENSION][c.level] || 0,
       sites: room.find(FIND_MY_CONSTRUCTION_SITES).length,
+      conts: roomContainers(room).all.length,
+      hNorm: (Memory.rooms[rn] && Memory.rooms[rn].hNorm) || 0,
       roles: roles[rn] || {}
     });
   }
@@ -573,7 +912,7 @@ const LOOK = {
 const POLL_MS = 20000;
 // ============================================================================
 
-const VER = '6'; // первая цифра версии: меняется, когда мы правим сам код
+const VER = '7'; // первая цифра версии: меняется, когда мы правим сам код
 const $ = id => document.getElementById(id);
 const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
@@ -591,7 +930,7 @@ function openTab(t) {
 document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (b) openTab(b.dataset.t); });
 
 // ---------- Справочники ----------
-const SAY = { harvest: ['⛏', 'Копает энергию у источника'], fill: ['🪂', 'Несёт энергию в спавн или экстеншены'], build: ['⚒', 'Строит'], repair: ['🔧', 'Чинит'], upgrade: ['🔬', 'Улучшает контроллер'], idle: ['❓', 'Задачи нет'] };
+const SAY = { harvest: ['⛏', 'Копает энергию у источника'], fill: ['🪂', 'Несёт энергию в спавн или экстеншены'], build: ['⚒', 'Строит'], repair: ['🔧', 'Чинит'], upgrade: ['🔬', 'Улучшает контроллер'], take: ['🚚', 'Берёт энергию из контейнера'], haul: ['🚛', 'Носильщик везёт энергию в контейнер'], stash: ['💼', 'Шахтёр складывает энергию в контейнер'], idle: ['❓', 'Задачи нет'] };
 const ROLES = { worker: 'Рабочий', miner: 'Шахтёр', hauler: 'Носильщик', guard: 'Охранник', reserver: 'Резерватор' };
 const ROLES_PL = { worker: 'Рабочие', miner: 'Шахтёры', hauler: 'Носильщики', guard: 'Охранники', reserver: 'Резерваторы' };
 const PARTS = { W: 'WORK', C: 'CARRY', M: 'MOVE', A: 'ATTACK', R: 'RANGED_ATTACK', H: 'HEAL', K: 'CLAIM', T: 'TOUGH' };
@@ -619,6 +958,17 @@ const F = [
   {g:'Дороги', id:'roadThreshold', l:'Порог для дороги', h:'Набрала клетка столько очков, и там закладывается дорога.', d:5000, min:1, max:1000000},
   {g:'Стройка', id:'maxSites', l:'Стройплощадок в комнате одновременно, максимум', h:'Считается отдельно для каждой комнаты. Дороги закладываются, только пока площадок меньше этого числа.', d:4, min:1, max:100},
   {g:'Стройка', id:'autoExtensions', l:'Ставить экстеншены сами', h:'Шахматкой вокруг спавна, по одному и только когда в комнате нет ни одной стройплощадки. Сколько всего, решает уровень контроллера.', d:true, b:true},
+  {g:'Контейнеры и шахтёры', id:'containerFromCap', l:'Строить контейнеры, когда вместимость энергии в комнате не меньше', h:'Спавн и 5 экстеншенов — это 550. Контейнеры ставятся сами: у источников через клетку, у контроллера в 2–4 клетках.', d:550, min:0, max:20000},
+  {g:'Контейнеры и шахтёры', id:'minersPerSource', l:'Шахтёров на источник', h:'Контейнер ставится только там, где для них всех есть место рядом и с источником, и с контейнером.', d:2, min:1, max:3},
+  {g:'Носильщики', id:'workersWithHaulers', l:'Рабочих, когда в комнате 2 контейнера', h:'Носильщики появляются при двух контейнерах. Рабочие тогда только строят, чинят и улучшают контроллер.', d:3, min:0, max:30},
+  {g:'Носильщики', id:'extraWorkerPct', l:'Лишний рабочий, если все контейнеры вместе заполнены больше, %', h:'Норма рабочих не меняется: просто делается один сверх неё.', d:80, min:1, max:100},
+  {g:'Носильщики', id:'haulerMin', l:'Носильщиков минимум', h:'С этого числа начинает каждая база.', d:2, min:1, max:30},
+  {g:'Носильщики', id:'haulerMaxSets', l:'Наборов CARRY+MOVE в теле, максимум', h:'Один набор стоит 100 энергии.', d:5, min:1, max:25},
+  {g:'Носильщики', id:'haulerUpPct', l:'Добавить носильщика, если контейнер у источника заполнен больше, %', h:'Хватит одного такого контейнера.', d:90, min:1, max:100},
+  {g:'Носильщики', id:'haulerUpWait', l:'Тиков после выхода нового носильщика до следующего', h:'Время, чтобы новый успел внести свой вклад.', d:40, min:0, max:5000},
+  {g:'Носильщики', id:'haulerDownPct', l:'Отсчёт на уменьшение, если все контейнеры у источников заполнены меньше, %', h:'Между этим порогом и порогом добавления — зона покоя: отсчёт на паузе.', d:20, min:0, max:100},
+  {g:'Носильщики', id:'haulerDownTicks', l:'Тиков отсчёта до уменьшения', h:'Когда контейнер у источника переполнен, отсчёт сбрасывается в ноль.', d:80, min:1, max:10000},
+  {g:'Носильщики', id:'samePenalty', l:'Вернул энергию в тот же контейнер: приблизить уменьшение на, тиков', h:'Признак того, что носильщиков больше, чем нужно.', d:5, min:0, max:1000},
   {g:'Карта и сводка', id:'mapEvery', l:'Обновлять карту и сводку раз в столько тиков', h:'Код пишет в сегменты памяти, где стоят крипы, что они делают и сколько энергии в постройках. Сайт забирает это раз в 20 секунд. Расположение построек записывается сразу, как только что-то достроили или разрушили, а прочность — раз в 100 тиков. 0 — не собирать.', d:4, min:0, max:1000}
 ];
 const defaults = () => Object.fromEntries(F.map(f => [f.id, f.d]));
@@ -1106,6 +1456,8 @@ function renderStats() {
     const facts = el('div', 'facts');
     const fact = (k, v) => { const d = el('div'); d.append(el('em', '', k + ': '), document.createTextNode(v)); facts.append(d); };
     fact('Экстеншены', b.ext + ' из ' + b.extMax); fact('Стройплощадки', b.sites);
+    if (b.conts !== undefined) fact('Контейнеры', b.conts);
+    if (b.hNorm) fact('Норма носильщиков', b.hNorm);
     for (const r in b.roles) fact(ROLES_PL[r] || r, b.roles[r]);
     box.append(facts); bases.append(box);
   }
