@@ -1105,7 +1105,17 @@ function renderSources(list, box) {
     const st = so.slice(2), row = el('div', 'meter');
     if (!st[4]) { row.append(el('div', 'lab', 'Источник ' + so[0] + ',' + so[1] + ': пока нет полного цикла')); box.append(row); continue; }
     const lab = el('div', 'lab');
-    lab.append(el('span', '', 'Источник ' + so[0] + ',' + so[1] + ': упущено ' + st[2] + ', простой ' + st[3] + ' т. (циклов: ' + st[4] + ')'), el('span', '', num2(st[0]) + ' из ' + num2(st[1])));
+    // Добыча и как она изменилась после последнего цикла
+    const now = el('span', '', num2(st[0]) + ' из ' + num2(st[1]));
+    if (st[5] !== null && st[5] !== undefined) {
+      const d = Math.round((st[0] - st[5]) * 100), mk = el('b');
+      mk.style.marginLeft = '6px';
+      if (d > 0) { mk.textContent = '▲ было ' + num2(st[5]); mk.style.color = '#5fd36f'; }
+      else if (d < 0) { mk.textContent = '▼ было ' + num2(st[5]); mk.style.color = '#ff5a4a'; }
+      else { mk.textContent = '='; mk.style.color = 'var(--mute)'; mk.title = 'не изменилась'; }
+      now.append(mk);
+    }
+    lab.append(el('span', '', 'Источник ' + so[0] + ',' + so[1] + ': упущено ' + st[2] + ', простой ' + st[3] + ' т. (циклов: ' + st[4] + ')'), now);
     const bar = el('div', 'mbar'), fill = el('i'); fill.style.width = Math.min(100, st[0] / st[1] * 100) + '%'; bar.append(fill);
     row.append(lab, bar); box.append(row);
   }
