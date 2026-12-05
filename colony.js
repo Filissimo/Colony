@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "20",
+ "major": "21",
  "fields": [
   {
    "g": "Рабочие",
@@ -409,7 +409,7 @@
   },
   {
    "t": "Два контейнера: носильщики",
-   "h": "<ul><li>Появляются, когда в комнате любые 2 контейнера. Тело — комплекты CARRY+MOVE по 100 энергии.</li><li><b>Норма считается в комплектах</b>, у каждой базы своя, начинается с {haulerNormMin}.</li><li><b>Спавн:</b> если до нормы не хватает меньше {haulerMinSets} комплектов — ждёт. Иначе делит недостающее поровну на носильщиков от {haulerMinSets} до {haulerMaxSets} комплектов (не хватает 7 — 4 и 3; 11 — 4, 4 и 3).</li><li><b>Работа:</b> берут энергию из самого полного контейнера, везут сначала в спавн и экстеншены, потом в самый пустой контейнер. Если носильщик везёт в контейнер, а спавн или экстеншены опустели, — разворачивается к ним. Каждый записывает, сколько везёт или заберёт, и остальные это учитывают.</li><li><b>Рост нормы +1 комплект:</b> хоть один контейнер у источника полнее {haulerUpPct}% и при этом самый пустой контейнер меньше {haulerEmptyPct}% — значит, довозить не успевают. Не раньше чем через {haulerUpWait} тиков после выхода нового носильщика. Отсчёт на уменьшение при этом сбрасывается.</li><li><b>Уменьшение −1 комплект:</b> все контейнеры у источников ниже {haulerDownPct}% — идёт отсчёт, через {haulerDownTicks} тиков норма уменьшается (не ниже {haulerNormMin}). В остальных случаях — зона покоя: отсчёт на паузе. Лишних никто не убивает: просто замена придёт меньше или не придёт.</li><li>Носильщик вернул энергию в тот же контейнер, откуда взял, — отсчёт на уменьшение продвигается на {samePenalty} тиков.</li><li><b>Рабочие при носильщиках:</b> их норма {workersWithHaulers}, они только строят, чинят и улучшают контроллер. Если во всех контейнерах вместе больше {extraWorkerPct}% — делается один рабочий сверх нормы. Если не осталось ни одного носильщика (вышедшего со спавна), рабочие снова наполняют спавн и экстеншены.</li></ul>"
+   "h": "<ul><li>Появляются, когда в комнате любые 2 контейнера. Тело — комплекты CARRY+MOVE по 100 энергии.</li><li><b>Норма считается в комплектах</b>, у каждой базы своя, начинается с {haulerNormMin}.</li><li><b>Спавн:</b> если до нормы не хватает меньше {haulerMinSets} комплектов — ждёт. Иначе делит недостающее поровну на носильщиков от {haulerMinSets} до {haulerMaxSets} комплектов (не хватает 7 — 4 и 3; 11 — 4, 4 и 3).</li><li><b>Работа:</b> берут энергию из самого полного контейнера, везут сначала в спавн и экстеншены, потом в самый пустой контейнер. Если носильщик везёт в контейнер, а спавн или экстеншены опустели, — разворачивается к ним. Каждый записывает, сколько везёт или заберёт, и остальные это учитывают.</li><li><b>Рост нормы +1 комплект:</b> хоть один контейнер у источника полнее {haulerUpPct}% и при этом самый пустой контейнер меньше {haulerEmptyPct}% — значит, довозить не успевают. Не раньше чем через {haulerUpWait} тиков после выхода нового носильщика. Отсчёт на уменьшение при этом сбрасывается.</li><li><b>Уменьшение −1 комплект:</b> все контейнеры у источников ниже {haulerDownPct}% — идёт отсчёт, через {haulerDownTicks} тиков норма уменьшается (не ниже {haulerNormMin}). В остальных случаях — зона покоя: отсчёт на паузе. Лишних никто не убивает: просто замена придёт меньше или не придёт.</li><li><b>Простой:</b> каждый носильщик, стоящий с ❓, добавляет 1 тик к отсчёту на уменьшение — тоже и у воров, и у дальнобойщиков.</li><li><b>Не ниже «есть минус один»:</b> норма опускается, только если она не меньше того, что есть сейчас. Если она уже на один ниже — ждём, пока кто-то умрёт, и отсчёт начинается заново.</li><li>Носильщик вернул энергию в тот же контейнер, откуда взял, — отсчёт на уменьшение продвигается на {samePenalty} тиков.</li><li><b>Рабочие при носильщиках:</b> их норма {workersWithHaulers}, они только строят, чинят и улучшают контроллер. Если во всех контейнерах вместе больше {extraWorkerPct}% — делается один рабочий сверх нормы. Если не осталось ни одного носильщика (вышедшего со спавна), рабочие снова наполняют спавн и экстеншены.</li></ul>"
   },
   {
    "t": "Подбор брошенной энергии",
@@ -460,8 +460,8 @@ module.exports.loop = function () {
   const res = { take: {}, give: {} };
   const crowd = {}; // сколько рабочих работает на одну цель
   const ri = {};    // дальние комнаты: кто туда работает
-  const remoteInfo = rn => ri[rn] || (ri[rn] = { thieves: 0, thievesOut: 0, claimers: [], miners: {}, lsets: 0, lhaulers: 0, lhaulersOut: 0 });
-  const baseInfo = home => info[home] || (info[home] = { workers: 0, haulers: 0, haulersOut: 0, haulerSets: 0, miners: {} });
+  const remoteInfo = rn => ri[rn] || (ri[rn] = { thieves: 0, thievesOut: 0, thievesIdle: 0, claimers: [], miners: {}, lsets: 0, lhaulers: 0, lhaulersOut: 0, lhaulersIdle: 0 });
+  const baseInfo = home => info[home] || (info[home] = { workers: 0, haulers: 0, haulersOut: 0, haulerSets: 0, haulersIdle: 0, miners: {} });
   for (const name in Game.creeps) {
     const c = Game.creeps[name];
     const m = c.memory;
@@ -476,6 +476,7 @@ module.exports.loop = function () {
       b.haulers++;
       b.haulerSets += c.body.filter(p => p.type === CARRY).length; // комплект = CARRY + MOVE
       if (!c.spawning) b.haulersOut++;
+      if (!c.spawning && m.s === 'idle') b.haulersIdle++; // простаивает — приближает уменьшение
       if (m.take) res.take[m.take.id] = (res.take[m.take.id] || 0) + m.take.a;
       if (m.give) res.give[m.give.id] = (res.give[m.give.id] || 0) + m.give.a;
     } else if (m.role === 'miner') {
@@ -484,11 +485,13 @@ module.exports.loop = function () {
       else (b.miners[m.cid] = b.miners[m.cid] || []).push(ttl);
     } else if (m.role === 'thief') {
       const x = remoteInfo(m.troom); x.thieves++; if (!c.spawning) x.thievesOut++;
+      if (!c.spawning && m.s === 'idle') x.thievesIdle++;
       if (m.src && !m.full) srcLoad[m.src] = (srcLoad[m.src] || 0) + 1;
     } else if (m.role === 'claimer') {
       remoteInfo(m.troom).claimers.push(c.spawning ? CREEP_CLAIM_LIFE_TIME : c.ticksToLive);
     } else if (m.role === 'lhauler') {
       const x = remoteInfo(m.troom); x.lhaulers++; if (!c.spawning) x.lhaulersOut++;
+      if (!c.spawning && m.s === 'idle') x.lhaulersIdle++;
       x.lsets += c.body.filter(p => p.type === CARRY).length;
       if (m.take) res.take[m.take.id] = (res.take[m.take.id] || 0) + m.take.a;
     }
@@ -644,8 +647,10 @@ function updateHaulerNorm(mem, cc, b) {
     return;
   }
   if (fills.every(f => f < CFG.haulerDownPct)) mem.hDown = (mem.hDown || 0) + 1; // в зоне покоя — пауза
-  if ((mem.hDown || 0) >= CFG.haulerDownTicks) {
-    if (mem.hSets > CFG.haulerNormMin) mem.hSets--;
+  mem.hDown = (mem.hDown || 0) + b.haulersIdle; // каждый простаивающий — ещё тик
+  if (mem.hDown >= CFG.haulerDownTicks) {
+    // Ниже «есть сейчас минус один» не опускаем: сначала пусть кто-то умрёт
+    if (mem.hSets > CFG.haulerNormMin && mem.hSets >= b.haulerSets) mem.hSets--;
     mem.hDown = 0;
   }
 }
@@ -1371,7 +1376,8 @@ function updateRemotes(ri) {
             Game.time - (rm.tLast || 0) >= CFG.thiefUpWait) rm.tn++;
       } else {
         if (rates.length && rates.every(r => r < CFG.thiefDownRate)) rm.tDown = (rm.tDown || 0) + 1;
-        if ((rm.tDown || 0) >= CFG.thiefDownTicks) { if (rm.tn > CFG.thiefMin) rm.tn--; rm.tDown = 0; }
+        rm.tDown = (rm.tDown || 0) + (info.thievesIdle || 0);
+        if (rm.tDown >= CFG.thiefDownTicks) { if (rm.tn > CFG.thiefMin && rm.tn >= (info.thieves || 0)) rm.tn--; rm.tDown = 0; }
       }
     } else {
       // Дальнобойщики: норма в комплектах, начинается с N на контейнер
@@ -1387,7 +1393,8 @@ function updateRemotes(ri) {
         if ((info.lhaulers || 0) === (info.lhaulersOut || 0) && Game.time - (rm.hLast || 0) >= CFG.lhaulerUpWait) rm.hs++;
       } else {
         if (fills.every(f => f < CFG.lhaulerDownPct)) rm.hDown = (rm.hDown || 0) + 1;
-        if ((rm.hDown || 0) >= CFG.lhaulerDownTicks) { if (rm.hs > start) rm.hs--; rm.hDown = 0; }
+        rm.hDown = (rm.hDown || 0) + (info.lhaulersIdle || 0);
+        if (rm.hDown >= CFG.lhaulerDownTicks) { if (rm.hs > start && rm.hs >= (info.lsets || 0)) rm.hs--; rm.hDown = 0; }
       }
     }
   }
@@ -1503,7 +1510,7 @@ function deliverHome(c) {
     const conts = roomContainers(home).all.filter(x => x.store.getFreeCapacity(RESOURCE_ENERGY) > 0);
     const list = conts.length ? conts : home.find(FIND_MY_STRUCTURES, { filter: s =>
       (s.structureType === STRUCTURE_SPAWN || s.structureType === STRUCTURE_EXTENSION) && s.store.getFreeCapacity(RESOURCE_ENERGY) > 0 });
-    if (!list.length) { say(c, 'wait'); return; }
+    if (!list.length) { say(c, 'idle'); return; }
     const r = PathFinder.search(c.pos, list.map(o => ({ pos: o.pos, range: 1 })), MULTI);
     const end = r.path.length ? r.path[r.path.length - 1] : c.pos;
     t = list.find(o => end.getRangeTo(o) <= 1) || list[0];
@@ -1541,7 +1548,7 @@ function runThief(c, loot, srcLoad) {
     }
     if (best) { if (m.src && srcLoad[m.src]) srcLoad[m.src]--; m.src = best.id; srcLoad[best.id] = (srcLoad[best.id] || 0) + 1; src = best; }
   }
-  if (!src) { if (energy > 0) m.full = true; say(c, 'wait'); return; }
+  if (!src) { if (energy > 0) m.full = true; say(c, 'idle'); return; }
   if (rm.mode === 2 && !roomContainers(c.room).src[src.id] && !remoteSiteNear(src)) placeRemoteContainer(c.room, src, m.home);
   const r = c.harvest(src);
   if (r === OK) m.wk = true; else if (r === ERR_NOT_IN_RANGE) c.moveTo(src, { reusePath: 20 });
@@ -1581,7 +1588,7 @@ function runLHauler(c, res) {
     }
     if (best) { const a = Math.min(c.store.getFreeCapacity(), bestLeft); m.take = { id: best.id, a: a }; res.take[best.id] = (res.take[best.id] || 0) + a; t = best; }
   }
-  if (!t) { if (energy > 0) m.full = true; say(c, 'wait'); return; }
+  if (!t) { if (energy > 0) m.full = true; say(c, 'idle'); return; }
   const r = c.withdraw(t, RESOURCE_ENERGY);
   if (r === OK) { m.wk = true; m.take = null; } else if (r === ERR_NOT_IN_RANGE) c.moveTo(t, { reusePath: 20 });
   say(c, 'take');
