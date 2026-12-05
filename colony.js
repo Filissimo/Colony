@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "9",
+ "major": "10",
  "fields": [
   {
    "g": "Рабочие",
@@ -189,6 +189,100 @@
    "d": 4,
    "min": 0,
    "max": 1000
+  },
+  {
+   "g": "Подбор энергии",
+   "id": "lootRange",
+   "l": "Идти за энергией, если до неё не больше, шагов",
+   "h": "Могильные камни, руины и энергия на земле. Шаги считаются по настоящему пути, с обходом стен. Идёт один ближайший свободный рабочий или носильщик.",
+   "d": 5,
+   "min": 0,
+   "max": 50
+  },
+  {
+   "g": "Подбор энергии",
+   "id": "lootMin",
+   "l": "Идти, только если энергии там не меньше",
+   "h": "Вплотную, не сходя с места, крипы забирают любую мелочь — и шахтёры тоже.",
+   "d": 50,
+   "min": 1,
+   "max": 100000
+  }
+ ],
+ "say": {
+  "harvest": [
+   "⛏",
+   "Копает энергию у источника"
+  ],
+  "fill": [
+   "🪂",
+   "Несёт энергию в спавн или экстеншены"
+  ],
+  "build": [
+   "⚒",
+   "Строит"
+  ],
+  "repair": [
+   "🔧",
+   "Чинит"
+  ],
+  "upgrade": [
+   "🔬",
+   "Улучшает контроллер"
+  ],
+  "take": [
+   "🚚",
+   "Берёт энергию из контейнера"
+  ],
+  "haul": [
+   "🚛",
+   "Носильщик везёт энергию в контейнер"
+  ],
+  "stash": [
+   "💼",
+   "Шахтёр складывает энергию в контейнер"
+  ],
+  "loot": [
+   "🧺",
+   "Подбирает энергию: могильный камень, руины или земля"
+  ],
+  "idle": [
+   "❓",
+   "Задачи нет"
+  ]
+ },
+ "rules": [
+  {
+   "t": "Старт: контроллер 1 уровня",
+   "h": "<p>Энергии для спавна только 300 — сам спавн. Есть одни рабочие.</p><ul><li><b>Рабочих</b> держим до {maxWorkers}. Тело: наборы WORK+CARRY+MOVE по 200 энергии, не больше {workerMaxSets} наборов.</li><li>Пока рабочих {smallUntil} или меньше, их делают из той энергии, что есть сейчас. Дальше спавн ждёт полной вместимости, поэтому с каждым экстеншеном новые рабочие крупнее.</li><li><b>Что делает рабочий.</b> Энергию берёт из ближайшего контейнера, где её хотя бы 50, а если такого нет — копает у источника, где нет шахтёров. Новичок идёт туда, где назначенных рабочих меньше, чем мест; если у его источника все места заняты, а у другого есть свободное — переходит туда. Потом по порядку: наполнить спавн и экстеншены → строить ближайшую стройплощадку → чинить постройки слабее {repairPercent}% до полной прочности (кроме стен и рампартов) → улучшать контроллер. Раз в 10 тиков проверяет, не опустели ли спавн и экстеншены.</li><li><b>Дороги.</b> Каждый раз, когда крип проходит клетку (а не работает на ней), клетка получает очки: впервые {roadNew}, потом по {roadStep} за каждый проход. Каждый тик клетка теряет 1 очко. Набрала {roadThreshold} — там закладывается дорога, если в комнате меньше {maxSites} стройплощадок и на клетке нет флажка ban.</li></ul>"
+  },
+  {
+   "t": "Контроллер 2 уровня: экстеншены",
+   "h": "<p>Игра разрешает 5 экстеншенов (на 3 уровне — 10, на 4-м — 20). Каждый добавляет 50 к вместимости.</p><ul><li>Если в настройках включено, код ставит их сам: шахматкой вокруг спавна, по диагонали к уже стоящим, не вплотную к источникам и контроллеру. Дорогу на месте экстеншена сносит.</li><li><b>Большие постройки по одной:</b> экстеншены, контейнеры и туннели закладываются, только когда в комнате нет ни одной стройплощадки. Проверка раз в 10 тиков.</li><li>Пока экстеншены строятся, рабочие ждут полной вместимости для нового рабочего. Достроили все 5 — вместимость 550, рабочие получаются крупнее.</li></ul>"
+  },
+  {
+   "t": "Вместимость {containerFromCap}: контейнеры",
+   "h": "<p>Порядок стройки: экстеншены → контейнеры у всех источников → туннели → контейнер у контроллера.</p><ul><li><b>У источника</b> контейнер стоит через клетку. Код выбирает клетку, где рядом и с источником, и с контейнером есть {minersPerSource} мест для шахтёров, а если такой нет — где мест больше всего. При равенстве — ближе к спавну по пути (стены обходит, болото в 5 раз тяжелее равнины, дорога легче).</li><li><b>Туннели.</b> Если у источника мест меньше {minersPerSource}, после контейнеров у всех источников код строит дорогу на клетке стены рядом с источником и контейнером. Это дорого: около 15 000 энергии.</li><li><b>У контроллера</b> контейнер стоит в 2–4 клетках от него, там, откуда путь до ближайшего контейнера у источника короче всего.</li></ul>"
+  },
+  {
+   "t": "Шахтёры",
+   "h": "<ul><li>Появляются, только когда готов их контейнер. Сколько: {minersPerSource} на источник, но не больше, чем есть мест.</li><li>Тело: 4 WORK, 2 CARRY, 1 MOVE (550 энергии), а если вместимость 600 и больше — 2 MOVE.</li><li>Стоит между источником и контейнером, копает и складывает в контейнер. Если контейнер слабее {repairPercent}% — сначала чинит его.</li><li><b>Смена заранее:</b> новый шахтёр начинает спавниться так, чтобы прийти, когда старый умрёт: время спавна (3 тика на часть тела) плюс дорога. На это время спавн забронирован: другой крип не начнёт спавниться, если не успеет закончить до смены.</li><li>Рабочие не копают у источника, где есть шахтёры.</li></ul>"
+  },
+  {
+   "t": "Два контейнера: носильщики",
+   "h": "<ul><li>Появляются, когда в комнате любые 2 контейнера. Тело: CARRY и MOVE поровну, не больше {haulerMaxSets} наборов по 100 энергии.</li><li><b>Работа:</b> берут энергию из самого полного контейнера, везут сначала в спавн и экстеншены, потом в самый пустой контейнер. Каждый записывает, сколько везёт или заберёт, и остальные это учитывают — в пустой контейнер может поехать двое или трое.</li><li><b>Норма у каждой базы своя</b>, начинается с {haulerMin}.</li><li>Если хоть один контейнер у источника полнее {haulerUpPct}% — норма +1, но не раньше чем через {haulerUpWait} тиков после выхода нового носильщика со спавна. Отсчёт на уменьшение при этом сбрасывается.</li><li>Если все контейнеры у источников ниже {haulerDownPct}% — идёт отсчёт, через {haulerDownTicks} тиков норма −1 (не ниже {haulerMin}). Между порогами — зона покоя: отсчёт на паузе.</li><li>Носильщик вернул энергию в тот же контейнер, откуда взял, — отсчёт на уменьшение продвигается на {samePenalty} тиков.</li><li><b>Рабочие при носильщиках:</b> их норма {workersWithHaulers}, они только строят, чинят и улучшают контроллер. Если во всех контейнерах вместе больше {extraWorkerPct}% — делается один рабочий сверх нормы. Если носильщиков меньше двух, рабочие снова наполняют спавн и экстеншены.</li></ul>"
+  },
+  {
+   "t": "Подбор брошенной энергии",
+   "h": "<ul><li>Энергия остаётся в могильных камнях (камень держится 5 тиков на часть тела погибшего крипа), в руинах разрушенных построек (500 тиков) и на земле (понемногу испаряется).</li><li><b>Вплотную</b> любой крип забирает любую мелочь, не сходя с места. Шахтёры — только так, со своего места.</li><li><b>Пешком:</b> если энергии не меньше {lootMin} и до неё не больше {lootRange} шагов по настоящему пути, за ней идёт один ближайший свободный рабочий или носильщик. Остальные считают её занятой. Потом он возвращается к своей работе.</li></ul>"
+  },
+  {
+   "t": "Очередь спавна",
+   "h": "<ol style=\"margin:8px 0;padding-left:20px\"><li>Не осталось ни рабочих, ни носильщиков — сразу маленький рабочий из того, что есть.</li><li>Шахтёры (с заранней сменой).</li><li>Носильщики до нормы.</li><li>Рабочие до нормы.</li></ol>"
+  },
+  {
+   "t": "Общее",
+   "h": "<ul><li>Спавны нумеруются сами: первый — база 1. Номер понадобится для флажков вроде res1.</li><li>Карта и сводка пишутся в память раз в {mapEvery} тиков, расположение построек — сразу при изменении, прочность — раз в 100 тиков.</li></ul>"
   }
  ]
 }
@@ -198,7 +292,7 @@
 const CFG = /*CFG*/;
 const CODE_VER = '/*VER*/';
 
-const SAY = { harvest: '⛏', fill: '🪂', build: '⚒', repair: '🔧', upgrade: '🔬', idle: '❓', take: '🚚', haul: '🚛', stash: '💼' };
+const SAY = { harvest: '⛏', fill: '🪂', build: '⚒', repair: '🔧', upgrade: '🔬', idle: '❓', take: '🚚', haul: '🚛', stash: '💼', loot: '🧺' };
 const MEM_VER = 1;
 
 module.exports.loop = function () {
@@ -243,14 +337,18 @@ module.exports.loop = function () {
   }
   for (const roomName in bases) runBase(Game.rooms[roomName], bases[roomName], baseInfo(roomName));
 
+  // Брошенная энергия: могильные камни, руины, земля
+  const loot = findLoot();
+  if (Game.time % 3 === 0) assignLoot(loot);
+
   for (const name in Game.creeps) {
     const c = Game.creeps[name];
     if (c.spawning) continue;
     trackStep(c);
     const role = c.memory.role;
-    if (role === 'worker') runWorker(c, srcLoad, baseInfo(c.memory.home));
-    else if (role === 'miner') runMiner(c);
-    else if (role === 'hauler') runHauler(c, res);
+    if (role === 'worker') { if (!runLoot(c, loot)) runWorker(c, srcLoad, baseInfo(c.memory.home)); }
+    else if (role === 'miner') runMiner(c, loot);
+    else if (role === 'hauler') { if (!runLoot(c, loot)) runHauler(c, res); }
   }
 
   if (Game.time % 100 === 0) cleanHeat();
@@ -566,7 +664,7 @@ function freeSpots(src) {
 
 // ---------- Шахтёр: стоит между источником и своим контейнером ----------
 
-function runMiner(c) {
+function runMiner(c, loot) {
   const m = c.memory;
   const cont = Game.getObjectById(m.cid), src = Game.getObjectById(m.sid);
   if (!cont || !src) { say(c, 'idle'); return; }
@@ -579,6 +677,7 @@ function runMiner(c) {
     }
   } else if (!c.pos.isNearTo(src)) { c.moveTo(src, { reusePath: 20 }); say(c, 'harvest'); return; }
 
+  const looted = grabNear(c, loot); // с места не сходит: берёт только то, что вплотную
   const energy = c.store[RESOURCE_ENERGY];
   // Свой контейнер чинит сам
   if (energy > 0 && cont.hits < cont.hitsMax * CFG.repairPercent / 100) {
@@ -588,7 +687,8 @@ function runMiner(c) {
   }
   const work = c.getActiveBodyparts(WORK);
   if (c.harvest(src) === OK) m.wk = true;
-  if (energy > 0 && c.store.getFreeCapacity() <= work * HARVEST_POWER) {
+  if (looted) say(c, 'loot');
+  else if (energy > 0 && c.store.getFreeCapacity() <= work * HARVEST_POWER) {
     c.transfer(cont, RESOURCE_ENERGY);
     say(c, 'stash');
   } else say(c, 'harvest');
@@ -622,6 +722,64 @@ function commonTiles(src, cx, cy) {
 }
 function minerSpots(room, src, cont) {
   return commonTiles(src, cont.pos.x, cont.pos.y).filter(p => walkable(room, p[0], p[1]));
+}
+
+// ---------- Подбор брошенной энергии ----------
+
+function findLoot() {
+  const out = {};
+  for (const rn in Game.rooms) {
+    const room = Game.rooms[rn], list = [];
+    for (const t of room.find(FIND_TOMBSTONES)) if (t.store[RESOURCE_ENERGY] > 0) list.push({ o: t, a: t.store[RESOURCE_ENERGY], k: 'w' });
+    for (const t of room.find(FIND_RUINS)) if (t.store[RESOURCE_ENERGY] > 0) list.push({ o: t, a: t.store[RESOURCE_ENERGY], k: 'w' });
+    for (const d of room.find(FIND_DROPPED_RESOURCES)) if (d.resourceType === RESOURCE_ENERGY) list.push({ o: d, a: d.amount, k: 'p' });
+    if (list.length) out[rn] = list;
+  }
+  return out;
+}
+
+// За энергией от порога и ближе заданного числа шагов идёт один ближайший свободный рабочий или носильщик
+function assignLoot(loot) {
+  const claimed = new Set();
+  for (const name in Game.creeps) { const m = Game.creeps[name].memory; if (m.loot) claimed.add(m.loot); }
+  for (const rn in loot) for (const it of loot[rn]) {
+    if (it.a < CFG.lootMin || claimed.has(it.o.id)) continue;
+    let best = null, bestSteps = Infinity;
+    for (const c of it.o.room.find(FIND_MY_CREEPS)) {
+      const m = c.memory;
+      if (c.spawning || m.loot || (m.role !== 'worker' && m.role !== 'hauler')) continue;
+      if (!c.store.getFreeCapacity() || c.pos.isNearTo(it.o) || c.pos.getRangeTo(it.o) > CFG.lootRange + 1) continue;
+      const r = PathFinder.search(c.pos, { pos: it.o.pos, range: 1 }, pathOpts());
+      if (r.incomplete || r.path.length > CFG.lootRange) continue;
+      if (r.path.length < bestSteps) { best = c; bestSteps = r.path.length; }
+    }
+    if (best) { best.memory.loot = it.o.id; claimed.add(it.o.id); }
+  }
+}
+
+// Вплотную — забираем любую мелочь, не сходя с места
+function grabNear(c, loot) {
+  if (!c.store.getFreeCapacity()) return false;
+  const list = loot[c.room.name];
+  if (!list) return false;
+  for (const it of list) {
+    if (it.a <= 0 || !c.pos.isNearTo(it.o)) continue;
+    const r = it.k === 'p' ? c.pickup(it.o) : c.withdraw(it.o, RESOURCE_ENERGY);
+    if (r === OK) { it.a = 0; c.memory.wk = true; return true; }
+  }
+  return false;
+}
+
+function runLoot(c, loot) {
+  const m = c.memory;
+  if (grabNear(c, loot)) { m.loot = null; say(c, 'loot'); return true; }
+  if (!m.loot) return false;
+  const o = Game.getObjectById(m.loot);
+  const amount = o ? (o.store ? o.store[RESOURCE_ENERGY] : o.amount) : 0;
+  if (!amount || !c.store.getFreeCapacity()) { m.loot = null; return false; }
+  c.moveTo(o, { reusePath: 5 });
+  say(c, 'loot');
+  return true;
 }
 
 // ---------- Носильщик ----------
