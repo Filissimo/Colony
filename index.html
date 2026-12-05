@@ -1002,10 +1002,11 @@ function openRoomMenu(l, e) {
     for (const t of (c && c.tun) || []) {
       if (!t[3]) continue;
       const key = t[0] + ',' + t[1], ok = !!(p.tun && p.tun[key]);
-      const state = t[4] === 2 ? (ok ? 'туннель есть' : 'туннель не чинится') : t[4] === 1 ? 'туннель строится' : '';
+      const state = t[4] === 2 ? (ok ? 'туннель есть' : 'туннель не чинится') : t[4] === 1 ? (ok ? 'туннель строится' : 'стройка туннеля на паузе') : '';
       let b = '';
-      if (ok && t[4]) b = '<button data-tun="' + key + '" data-v="0">Убрать туннель</button>';
+      if (ok && t[4]) b = '<button data-tun="' + key + '" data-v="0">' + (t[4] === 1 ? 'Остановить стройку' : 'Убрать туннель') + '</button>';
       else if (!ok && t[4] === 2) b = '<button data-tun="' + key + '" data-v="1">Снова чинить</button>';
+      else if (!ok && t[4] === 1) b = '<button data-tun="' + key + '" data-v="1">Продолжить стройку</button>';
       else if (!ok && t[5]) b = '<button data-tun="' + key + '" data-v="1">Построить туннель (~15 000)</button>';
       else if (ok) b = '<span class="status">ждёт стройки</span>';
       if (state || b) tun += '<div class="rmT">Источник ' + key + ': мест ' + t[2] + (state ? ', ' + state : '') + ' ' + b + '</div>';
