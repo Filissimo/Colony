@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "11",
+ "major": "12",
  "fields": [
   {
    "g": "Рабочие",
@@ -254,7 +254,7 @@
  "rules": [
   {
    "t": "Старт: контроллер 1 уровня",
-   "h": "<p>Энергии для спавна только 300 — сам спавн. Есть одни рабочие.</p><ul><li><b>Рабочих</b> держим до {maxWorkers}. Тело: наборы WORK+CARRY+MOVE по 200 энергии, не больше {workerMaxSets} наборов.</li><li>Пока рабочих {smallUntil} или меньше, их делают из той энергии, что есть сейчас. Дальше спавн ждёт полной вместимости, поэтому с каждым экстеншеном новые рабочие крупнее.</li><li><b>Что делает рабочий.</b> Энергию берёт из ближайшего контейнера, где её хотя бы 50, а если такого нет — копает у источника, где нет шахтёров. Новичок идёт туда, где назначенных рабочих меньше, чем мест; если у его источника все места заняты, а у другого есть свободное — переходит туда. Потом по порядку: наполнить спавн и экстеншены → строить ближайшую стройплощадку → чинить постройки слабее {repairPercent}% до полной прочности (кроме стен и рампартов) → улучшать контроллер. Раз в 10 тиков проверяет, не опустели ли спавн и экстеншены.</li><li><b>Не мешать у источника.</b> Набрав энергию, рабочий первым делом отходит от источника на клетку, ближе к своей работе (можно и на контейнер). Работать вплотную к источнику он не будет: по дороге к работе клетки рядом с источниками для него «тяжёлые», и останавливается он подальше.</li><li><b>Дороги.</b> Каждый раз, когда крип проходит клетку (а не работает на ней), клетка получает очки: впервые {roadNew}, потом по {roadStep} за каждый проход. Каждый тик клетка теряет 1 очко. Набрала {roadThreshold} — там закладывается дорога, если в комнате меньше {maxSites} стройплощадок и на клетке нет флажка ban.</li></ul>"
+   "h": "<p>Энергии для спавна только 300 — сам спавн. Есть одни рабочие.</p><ul><li><b>Рабочих</b> держим до {maxWorkers}. Тело: наборы WORK+CARRY+MOVE по 200 энергии, не больше {workerMaxSets} наборов.</li><li>Пока рабочих {smallUntil} или меньше, их делают из той энергии, что есть сейчас. Дальше спавн ждёт полной вместимости, поэтому с каждым экстеншеном новые рабочие крупнее.</li><li><b>Что делает рабочий.</b> Опустев, выбирает, где взять энергию, — ближайшее по пути из подходящего: контейнер, где свободной от брони энергии хватит заполниться целиком (сколько заберёт, он бронирует, и другие это учитывают), или источник со свободным местом, где нет шахтёров. Если у источника пока один шахтёр, туда пускают одного рабочего. Если не подошло ничего — ждёт у ближайшего контейнера. Если у его источника все места заняты, а он ждёт рядом — выбирает заново. Потом по порядку: наполнить спавн и экстеншены → строить ближайшую стройплощадку → чинить постройки слабее {repairPercent}% до полной прочности (кроме стен и рампартов) → улучшать контроллер. Раз в 10 тиков проверяет, не опустели ли спавн и экстеншены.</li><li><b>Не мешать у источника.</b> Набрав энергию, рабочий первым делом отходит от источника на клетку, ближе к своей работе (можно и на контейнер). Работать вплотную к источнику он не будет: по дороге к работе клетки рядом с источниками для него «тяжёлые», и останавливается он подальше.</li><li><b>Дороги.</b> Каждый раз, когда крип проходит клетку (а не работает на ней), клетка получает очки: впервые {roadNew}, потом по {roadStep} за каждый проход. Каждый тик клетка теряет 1 очко. Набрала {roadThreshold} — там закладывается дорога, если в комнате меньше {maxSites} стройплощадок и на клетке нет флажка ban.</li></ul>"
   },
   {
    "t": "Контроллер 2 уровня: экстеншены",
@@ -319,7 +319,8 @@ module.exports.loop = function () {
     const b = baseInfo(m.home);
     if (m.role === 'worker') {
       b.workers++;
-      if (m.src) srcLoad[m.src] = (srcLoad[m.src] || 0) + 1;
+      if (m.src && !m.full) srcLoad[m.src] = (srcLoad[m.src] || 0) + 1;
+      if (m.take && typeof m.take === 'object') res.take[m.take.id] = (res.take[m.take.id] || 0) + m.take.a;
     } else if (m.role === 'hauler') {
       b.haulers++;
       if (!c.spawning) b.haulersOut++;
@@ -346,7 +347,7 @@ module.exports.loop = function () {
     if (c.spawning) continue;
     trackStep(c);
     const role = c.memory.role;
-    if (role === 'worker') { if (!runLoot(c, loot)) runWorker(c, srcLoad, baseInfo(c.memory.home)); }
+    if (role === 'worker') { if (!runLoot(c, loot)) runWorker(c, srcLoad, baseInfo(c.memory.home), res); }
     else if (role === 'miner') runMiner(c, loot);
     else if (role === 'hauler') { if (!runLoot(c, loot)) runHauler(c, res); }
   }
@@ -525,21 +526,38 @@ function pathOpts() {
 
 // ---------- Рабочий ----------
 
-function runWorker(c, srcLoad, b) {
+function runWorker(c, srcLoad, b, res) {
   const m = c.memory;
   const energy = c.store[RESOURCE_ENERGY];
+  if (typeof m.take === 'string') m.take = null; // старый формат брони
   if (m.full && energy === 0) { m.full = false; m.task = null; }
-  else if (!m.full && c.store.getFreeCapacity() === 0) { m.full = true; m.task = null; m.take = null; }
+  else if (!m.full && c.store.getFreeCapacity() === 0) { m.full = true; m.task = null; m.take = null; m.src = null; }
 
   if (!m.full) {
     const home = Game.rooms[m.home] || c.room;
     const cc = roomContainers(home);
-    // Сначала — ближайший контейнер с энергией
-    let t = m.take ? Game.getObjectById(m.take) : null;
-    if (t && t.store[RESOURCE_ENERGY] === 0) t = null;
-    if (!t) {
-      t = c.pos.findClosestByRange(cc.all.filter(x => x.store[RESOURCE_ENERGY] >= 50));
-      m.take = t ? t.id : null;
+    // Держимся выбранного, пока он годится
+    let t = m.take ? Game.getObjectById(m.take.id) : null;
+    if (t && t.store[RESOURCE_ENERGY] === 0) { t = null; m.take = null; }
+    let src = !t && m.src ? Game.getObjectById(m.src) : null;
+    if (src) {
+      srcLoad[src.id] = Math.max(0, (srcLoad[src.id] || 1) - 1); // себя не считаем
+      if (!sourceOpen(cc, src, b, srcLoad)) src = null;
+      else if (c.pos.getRangeTo(src) > 1 && c.pos.getRangeTo(src) <= 3 && freeSpots(src) === 0) src = null; // все места заняты — выбираем заново
+      if (src) srcLoad[src.id] = (srcLoad[src.id] || 0) + 1;
+    }
+    if (!t && !src) {
+      m.src = null;
+      const pick = pickEnergy(c, cc, b, srcLoad, res);
+      if (pick && pick.k === 'c') {
+        t = pick.o;
+        const a = Math.min(c.store.getFreeCapacity(), t.store[RESOURCE_ENERGY] - (res.take[t.id] || 0));
+        m.take = { id: t.id, a: a };
+        res.take[t.id] = (res.take[t.id] || 0) + a;
+      } else if (pick) {
+        src = pick.o; m.src = src.id;
+        srcLoad[src.id] = (srcLoad[src.id] || 0) + 1;
+      }
     }
     if (t) {
       const r = c.withdraw(t, RESOURCE_ENERGY);
@@ -548,22 +566,6 @@ function runWorker(c, srcLoad, b) {
       say(c, 'take');
       return;
     }
-    // Иначе копаем сами — но только у источника, где нет шахтёров
-    let src = Game.getObjectById(m.src);
-    if (src && hasMiners(cc, src, b)) src = null;
-    if (!src) {
-      src = pickSource(c, srcLoad, cc, b);
-      m.src = src ? src.id : null;
-    }
-    // Все места у источника заняты, а мы ждём рядом — переходим к источнику со свободным местом
-    if (src && c.pos.getRangeTo(src) > 1 && c.pos.getRangeTo(src) <= 3 && freeSpots(src) === 0) {
-      const other = cc.sources.find(s => s !== src && !hasMiners(cc, s, b) && freeSpots(s) > 0);
-      if (other) {
-        srcLoad[src.id] = Math.max(0, (srcLoad[src.id] || 1) - 1);
-        srcLoad[other.id] = (srcLoad[other.id] || 0) + 1;
-        src = other; m.src = other.id;
-      }
-    }
     if (src && !(src.energy === 0 && energy > 0)) {
       const r = c.harvest(src);
       if (r === OK) m.wk = true;
@@ -571,7 +573,13 @@ function runWorker(c, srcLoad, b) {
       say(c, 'harvest');
       return;
     }
-    if (energy === 0) { say(c, 'idle'); return; }
+    if (energy === 0) {
+      // Взять негде: ждём у ближайшего контейнера (а если их нет — у ближайшего источника)
+      const wait = c.pos.findClosestByRange(cc.all.length ? cc.all : cc.sources);
+      if (wait && c.pos.getRangeTo(wait) > 2) c.moveTo(wait, { reusePath: 20, range: 2, costCallback: avoidSources });
+      say(c, 'idle');
+      return;
+    }
     m.full = true; m.task = null; // взять негде: несём то, что уже есть
   }
 
@@ -668,7 +676,32 @@ function hasMiners(cc, src, b) {
   return !!(c && b.miners[c.id] && b.miners[c.id].length);
 }
 
-// Новичок идёт туда, где назначенных меньше, чем мест; если везде полно — где меньше всего народу
+// Источник открыт для рабочих: без шахтёров — пока есть места; с одним шахтёром — для одного рабочего
+function minersAt(cc, src, b) {
+  const c = cc.src[src.id];
+  return c && b.miners[c.id] ? b.miners[c.id].length : 0;
+}
+function sourceOpen(cc, src, b, srcLoad) {
+  const miners = minersAt(cc, src, b), load = srcLoad[src.id] || 0;
+  if (miners >= 2 || (miners === 1 && load >= 1)) return false;
+  return sourceSpots(src).length - miners - load > 0;
+}
+
+// Рабочему: ближайшее по пути из контейнеров, где хватит заполниться целиком, и открытых источников
+function pickEnergy(c, cc, b, srcLoad, res) {
+  const need = c.store.getFreeCapacity();
+  const goals = [];
+  for (const x of cc.all) if (x.store[RESOURCE_ENERGY] - (res.take[x.id] || 0) >= need) goals.push({ pos: x.pos, range: 1, o: x, k: 'c' });
+  for (const s of cc.sources) if (s.energy > 0 && sourceOpen(cc, s, b, srcLoad)) goals.push({ pos: s.pos, range: 1, o: s, k: 's' });
+  if (!goals.length) return null;
+  if (goals.length === 1) return goals[0];
+  const r = PathFinder.search(c.pos, goals.map(g => ({ pos: g.pos, range: 1 })), pathOpts());
+  const end = r.path.length && r.path[r.path.length - 1] ? r.path[r.path.length - 1] : null;
+  if (end) { const g = goals.find(g => end.getRangeTo(g.pos) <= 1); if (g) return g; }
+  return goals.sort((x, y) => c.pos.getRangeTo(x.pos) - c.pos.getRangeTo(y.pos))[0];
+}
+
+// (старый выбор источника, больше не используется рабочими)
 function pickSource(c, srcLoad, cc, b) {
   let best = null, bestScore = Infinity;
   for (const s of cc.sources) {
