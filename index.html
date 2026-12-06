@@ -120,6 +120,7 @@
   .mbar i{display:block;height:100%;background:var(--energy)}
   .facts{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px}
   .colony{border-left:3px solid #ffd23c;padding:4px 0 4px 10px;margin-top:10px}.colony .sub{color:var(--mute);font-size:14px;margin:2px 0 0}.colony .warn{color:#ffa04a;font-size:14px}
+  .base > .warn{color:#ff8a7a;font-size:14px;margin:6px 0}
   .facts div{white-space:nowrap;max-width:100%}.facts div.wide{white-space:normal;flex-basis:100%}.facts em{font-style:normal;color:var(--mute)}
 </style>
 <section class="panel" id="p-stats"><div class="wrap page">
@@ -817,7 +818,17 @@ function colKind(rn) { // 'red' | 'orange' | 'green' (под нашим резе
 }
 // Оповещение о врагах в зелёной колонии: «❗», пока игрок не отметил, что видел (хранится только в браузере)
 let ACK = store.get('colony.ack', {});
-const alertOn = rn => { const c = colOf(rn); return !!(c && c.alert && ACK[rn] !== c.alert.start); };
+const alertOf = rn => { const c = colOf(rn); return (c && c.alert) || (live && live.balert && live.balert[rn]) || null; };
+const alertOn = rn => { const a = alertOf(rn); return !!(a && ACK[rn] !== a.start); };
+// Строка «враги видели …» и кнопка «Видел оповещение» для меню
+function alertHtml(rn) {
+  const a = alertOf(rn); if (!a) return '';
+  return '<p style="color:#ff8a7a">Враги: видели ' + ago(live.t - a.t, a.at) + ': ' + a.list.map(e => esc(e[2]) + ' (' + esc(e[3]) + ')').join(', ') + '.</p>' +
+    (alertOn(rn) ? '<div class="bar"><button class="go" id="rmAck">Видел оповещение</button></div>' : '');
+}
+function bindAck(rn) {
+  if ($('rmAck')) $('rmAck').addEventListener('click', () => { ACK[rn] = alertOf(rn).start; store.set('colony.ack', ACK); menu.style.display = 'none'; draw(); renderStats(); });
+}
 // Сколько назад: тики и настоящее время. Тики бывают разной длины, поэтому время — по отметке, которую ставит сама игра (at);
 // если её нет (старые записи) — примерно, по средней длине тика между двумя замерами карты
 function tickMs() {
@@ -1067,7 +1078,7 @@ function baseGroups() {
 const menu = $('roomMenu');
 function openRoomMenu(l, e) {
   const rn = l.rn, bases = (live && live.stats && live.stats.bases) || [];
-  if (bases.some(b => b.room === rn)) { menu.innerHTML = '<b>' + esc(rn) + '</b><p>Это твоя база.</p><div class="bar"><button id="rmClose">Закрыть</button></div>'; }
+  if (bases.some(b => b.room === rn)) { menu.innerHTML = '<b>' + esc(rn) + '</b><p>Это твоя база.</p>' + alertHtml(rn) + '<div class="bar"><button id="rmClose">Закрыть</button></div>'; bindAck(rn); }
   else if (!bases.length) { menu.innerHTML = '<b>' + esc(rn) + '</b><p>Нет данных о базах — подожди обновления карты.</p><div class="bar"><button id="rmClose">Закрыть</button></div>'; }
   else if (NB[rn]) {
     // Комната новой базы
@@ -1371,8 +1382,10 @@ function renderStats() {
   for (const b of s.bases) {
     if ('b' + b.num !== cur) continue;
     const box = el('section', 'base');
-    const hd = el('h3'); hd.append(miniMap(b, b.room), document.createTextNode('База ' + b.num + ' · ' + b.room));
+    const hd = el('h3'); hd.append(miniMap(b, b.room), document.createTextNode((alertOn(b.room) ? '❗ ' : '') + 'База ' + b.num + ' · ' + b.room));
     box.append(hd, el('div', 'sub', 'Спавн: ' + b.spawns.join(', ')));
+    const ba = live.balert && live.balert[b.room];
+    if (ba) box.append(el('div', 'warn', 'Враги на базе: видели ' + ago(live.t - ba.t, ba.at) + ': ' + ba.list.map(e => e[2] + ' (' + bodyText(e[3]) + ')').join(', ')));
     box.append(meter('Контроллер, уровень ' + b.rcl, b.progress, b.progressTotal), meter('Энергия в спавне и экстеншенах', b.energy, b.energyCap));
     const facts = el('div', 'facts');
     const fact = (k, v) => { const d = el('div'); d.append(el('em', '', k + ': '), document.createTextNode(v)); facts.append(d); };
