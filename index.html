@@ -1262,9 +1262,9 @@ function openRoomMenu(l, e) {
     let info = '<p>Колония базы ' + p.base + ' · ' + colLevel(rn) + '</p>';
     if (c && c.hostile && c.redT) info += '<p>Врага видели ' + ago(live.t - c.hostile.t, c.hostile.at) + ': ' + c.hostile.list.map(e => esc(e[2]) + ' (' + esc(e[3]) + ')').join(', ') + '.' +
       (k === 'orange' && c.cour ? ' Курьеры работают уже ' + (live.t - c.cour) + ' тиков.' : '') + '</p>';
-    if (c && c.alert) info += '<p style="color:#ff8a7a">Враги в колонии: видели ' + ago(live.t - c.alert.t, c.alert.at) + ': ' + c.alert.list.map(e => esc(e[2]) + ' (' + esc(e[3]) + ')').join(', ') + '.</p>';
+    if (c && c.alert) info += '<p style="color:#ff8a7a">Враги в колонии: видели ' + ago(live.t - c.alert.t, c.alert.at) + ': ' + c.alert.list.map(e => esc(e[2]) + ' (' + esc(e[3]) + ')').join(', ') + '.</p>'
+    if (alertOn(rn)) info += '<div class="bar"><button class="go" id="rmAck">Видел оповещение</button></div>';
     const btn = [];
-    if (alertOn(rn)) btn.push('<button class="go" id="rmAck">Видел оповещение</button>');
     if (k === 'red' && c) btn.push('<button class="go" id="rmCour">Разрешить курьеров</button>');
     if (k === 'orange' && c) btn.push('<button class="go" id="rmDev">Развивать дальше</button>');
     // Туннели: по источникам с контейнером
