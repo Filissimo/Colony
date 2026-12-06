@@ -808,6 +808,18 @@ function fit() {
   fitted = true; draw();
 }
 
+// Перейти на карту к комнате: комната во весь экран по ширине, по центру; общий «вписать всё» больше не сбивает
+function goRoom(rn) {
+  const p = roomXY(rn); if (!p) return;
+  fitted = true; openTab('map');
+  requestAnimationFrame(() => {
+    resize();
+    const s = Math.max(LOOK.minZoom, Math.min(LOOK.maxZoom, Math.min(W || 360, H || 600) / 50 * 0.9));
+    view.s = s; view.x = p[0] * 50 + 25 - (W || 360) / 2 / s; view.y = p[1] * 50 + 25 - (H || 600) / 2 / s;
+    hideTip(); draw(); queueLoads();
+    if (!terrain[rn] && !queued.has('t' + rn)) { queued.add('t' + rn); queue.push(['t', rn]); pump(); }
+  });
+}
 function zoomAt(px, py, k) {
   const s2 = Math.max(LOOK.minZoom, Math.min(LOOK.maxZoom, view.s * k));
   const wx = view.x + px / view.s, wy = view.y + py / view.s;
@@ -1535,6 +1547,9 @@ function renderSources(list, box) {
 // Комнаты других баз — ещё темнее: база зелёная, колонии серые. Остальное — чёрное.
 function miniMap(b, here) {
   const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), c0 = roomXY(b.room);
+  // Нажатие — на карту, к этой комнате (даже если она ещё не прогружена)
+  svg.style.cursor = 'pointer'; svg.setAttribute('role', 'link'); svg.setAttribute('aria-label', 'Показать ' + here + ' на карте');
+  svg.addEventListener('click', e => { e.stopPropagation(); goRoom(here); });
   if (!c0) return svg;
   const N = 5, C = 7, G = 1, size = N * C + G;
   svg.setAttribute('viewBox', '0 0 ' + size + ' ' + size); svg.setAttribute('width', size); svg.setAttribute('height', size);
