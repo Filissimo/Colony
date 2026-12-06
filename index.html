@@ -927,7 +927,7 @@ function roomLabel(rn, ox, oy, s) {
   const lines = [{ t: (alertOn(rn) ? '❗' : '') + rn, c: b ? '#7fa8ff' : kc }];
   const en = !p && !nb && !b ? enemyOf(rn) : null;
   if (b) lines.push({ t: 'База' + b.num, s: 'Б' + b.num, c: '#7fa8ff' }, { t: 'ур.' + (b.rcl || 0), c: '#7fa8ff' });
-  else if (nb) lines.push({ t: 'Новая база', s: 'Н.Б', c: kc });
+  else if (nb) lines.push({ t: 'Новая база' + nb.base, s: 'Н.Б' + nb.base, c: kc });
   else if (p && p.mode) {
     const c = colOf(rn), lv = c && typeof c.st === 'number' ? c.st : 0;
     lines.push({ t: 'Колония' + p.base + '.' + colNum(rn), s: 'К' + p.base + '.' + colNum(rn), c: kc }, { t: 'ур.' + lv, c: kc });
@@ -1185,7 +1185,12 @@ function openRoomMenu(l, e) {
     const btn = [];
     if (f && f.st === 'fail') btn.push('<button class="go" id="nbRetry">Попробовать снова</button>');
     btn.push('<button id="nbMove">Другая клетка спавна</button>', '<button id="nbCancel">Отменить основание</button>', '<button id="rmClose">Закрыть</button>');
-    menu.innerHTML = '<b>' + esc(rn) + '</b>' + info + watchSection(rn) + '<div class="bar" style="margin-top:10px;flex-wrap:wrap">' + btn.join('') + '</div><div class="status" id="rmSt"></div>';
+    // База-поставщик: откуда едут клеймер и строители
+    const sup = bases.length > 1 ? '<label class="rmL">База-поставщик</label><div class="bar" style="flex-wrap:wrap"><select id="nbBase">' +
+      bases.map(x => '<option value="' + x.num + '"' + (x.num === q.base ? ' selected' : '') + '>База ' + x.num + ' · ' + esc(x.room) + '</option>').join('') +
+      '</select><button id="nbSup">Сменить</button></div>' : '';
+    menu.innerHTML = '<b>' + esc(rn) + '</b>' + info + watchSection(rn) + sup + '<div class="bar" style="margin-top:10px;flex-wrap:wrap">' + btn.join('') + '</div><div class="status" id="rmSt"></div>';
+    if ($('nbSup')) $('nbSup').addEventListener('click', () => { const v = +$('nbBase').value; if (v === q.base) return; q.base = v; applyNB(); });
     if ($('nbRetry')) $('nbRetry').addEventListener('click', () => { q.retry = f.failT; applyNB(); });
     $('nbMove').addEventListener('click', () => startPick(rn, q.base));
     $('nbCancel').addEventListener('click', () => { delete NB[rn]; applyNB(); });
