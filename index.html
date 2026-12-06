@@ -1446,6 +1446,14 @@ function newBaseCard(T) {
   }
   return box;
 }
+// Крипы по размерам: «3 × 5 + 1 × 4 = 19 компл. · норма 20 (меньше на 1)»
+function sizesLine(sizes, norm) {
+  const sz = Object.keys(sizes).map(Number).sort((x, y) => y - x);
+  const sum = sz.reduce((t, n) => t + n * sizes[n], 0);
+  let v = sz.length ? sz.map(n => sizes[n] + '\u00a0×\u00a0' + n).join(' + ') + '\u00a0=\u00a0' + sum + '\u00a0компл.' : 'нет';
+  if (norm) { const d = sum - norm; v += ' · норма ' + norm + (d > 0 ? ' (больше\u00a0на\u00a0' + d + ')' : d < 0 ? ' (меньше\u00a0на\u00a0' + (-d) + ')' : ' (ровно)'); }
+  return v;
+}
 function renderStats() {
   const s = live && live.stats; if (!s) return;
   const tiles = $('tiles'); tiles.textContent = '';
@@ -1501,15 +1509,7 @@ function renderStats() {
     fact('Экстеншены', b.ext + ' из ' + b.extMax); fact('Стройплощадки', b.sites);
     if (b.conts !== undefined) fact('Контейнеры', b.conts);
     if (b.hSizes) {
-      // Носильщики по размерам: сколько каких, сумма и сравнение с нормой
-      const sz = Object.keys(b.hSizes).map(Number).sort((x, y) => y - x);
-      const sum = sz.reduce((t, n) => t + n * b.hSizes[n], 0);
-      let v = sz.length ? sz.map(n => b.hSizes[n] + '\u00a0×\u00a0' + n).join(' + ') + '\u00a0=\u00a0' + sum + '\u00a0компл.' : 'нет';
-      if (b.hSets) {
-        const d = sum - b.hSets;
-        v += ' · норма ' + b.hSets + (d > 0 ? ' (больше\u00a0на\u00a0' + d + ')' : d < 0 ? ' (меньше\u00a0на\u00a0' + (-d) + ')' : ' (ровно)');
-      }
-      fact('Носильщики', v); facts.lastChild.className = 'wide';
+      fact('Носильщики', sizesLine(b.hSizes, b.hSets)); facts.lastChild.className = 'wide';
     } else if (b.hNorm) fact('Норма носильщиков', b.hNorm);
     if (F.some(x => x.id === 'researchers')) {
       const d = el('div'); d.style.cssText = 'display:flex;align-items:center;gap:8px';
@@ -1542,7 +1542,8 @@ function renderStats() {
     for (const c of b.colonies || []) {
       const d = el('div', 'colony'), k = colKind(c.room);
       d.append(miniMap(b, c.room), el('b', '', c.room + ' · ' + colLevel(c.room)));
-      const parts = Object.keys(c.roles).map(r => (ROLES_PL[r] || r) + ': ' + c.roles[r]);
+      const parts = Object.keys(c.roles).filter(r => !(r === 'lhauler' && c.lSizes)).map(r => (ROLES_PL[r] || r) + ': ' + c.roles[r]);
+      if (c.lSizes && (Object.keys(c.lSizes).length || c.lNorm)) parts.push('Дальнобойщики: ' + sizesLine(c.lSizes, c.lNorm));
       if (parts.length) d.append(el('div', 'sub', parts.join(' · ')));
       const ca = colOf(c.room);
       if (ca && ca.alert) d.append(el('div', 'warn', (alertOn(c.room) ? '❗ ' : '') + 'Враги в колонии: видели ' + ago(live.t - ca.alert.t, ca.alert.at)));
