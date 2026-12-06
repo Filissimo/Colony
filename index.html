@@ -1247,27 +1247,30 @@ function renderSources(list, box) {
     row.append(lab, bar); box.append(row);
   }
 }
-// Мини-карта системы базы: база зелёная, эта колония жёлтая, остальные серые, фон чёрный
+// Мини-карта 5×5 вокруг базы. На карточке базы: база ярко-зелёная, её колонии — тёмные в цвет состояния,
+// красные комнаты пути новой базы — тёмно-красные. На карточке колонии: эта колония жёлтая, база тёмно-зелёная, другие её колонии серые.
+// Комнаты других баз — ещё темнее: база зелёная, колонии серые. Остальное — чёрное.
 function miniMap(b, here) {
-  const rooms = [b.room, ...(b.colonies || []).map(c => c.room)], cells = [];
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const rn of rooms) {
-    const p = roomXY(rn); if (!p) continue; cells.push([p, rn]);
-    x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]);
-  }
-  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
-  if (!cells.length) return svg;
-  const w = x1 - x0 + 1, h = y1 - y0 + 1, H = 22, c = H / Math.max(h, 1);
-  svg.setAttribute('viewBox', '0 0 ' + (w * c + 2) + ' ' + (H + 2));
-  svg.setAttribute('width', w * c + 2); svg.setAttribute('height', H + 2);
-  svg.style.cssText = 'vertical-align:middle;margin-right:8px;background:#000;border-radius:3px';
-  for (const [p, rn] of cells) {
-    const r = document.createElementNS(NS, 'rect'), g = c > 6 ? 1 : 0.5;
-    r.setAttribute('x', 1 + (p[0] - x0) * c + g / 2); r.setAttribute('y', 1 + (p[1] - y0) * c + g / 2);
-    r.setAttribute('width', c - g); r.setAttribute('height', c - g);
-    // На карточке базы: база ярко-зелёная, колонии — тёмные в цвет своего состояния
-    const dark = { red: '#6e2420', orange: '#7a4a1c', yellow: '#6b5a1a' }, k = watchKind(rn) === 'red' ? 'red' : colKind(rn);
-    r.setAttribute('fill', here === b.room ? (rn === b.room ? '#5fd36f' : dark[k] || dark.yellow) : rn === here ? '#ffd23c' : rn === b.room ? '#2f7a3b' : '#3a3d40');
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), c0 = roomXY(b.room);
+  if (!c0) return svg;
+  const N = 5, C = 7, G = 1, size = N * C + G;
+  svg.setAttribute('viewBox', '0 0 ' + size + ' ' + size); svg.setAttribute('width', size); svg.setAttribute('height', size);
+  svg.style.cssText = 'vertical-align:middle;margin-right:8px;background:#1c1e20;border-radius:3px;flex:none';
+  const bases = (live && live.stats && live.stats.bases) || [], other = new Map();
+  for (const ob of bases) if (ob.num !== b.num) { other.set(ob.room, 'base'); for (const rn in REM) if (REM[rn].mode && REM[rn].base === ob.num) other.set(rn, 'col'); }
+  const mine = new Set(Object.keys(REM).filter(rn => REM[rn].mode && REM[rn].base === b.num));
+  const onBase = here === b.room, dark = { red: '#6e2420', orange: '#7a4a1c', yellow: '#6b5a1a' };
+  for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+    const rn = roomName(c0[0] + dx, c0[1] + dy);
+    let fill = '#000';
+    if (rn === b.room) fill = onBase ? '#5fd36f' : '#2f7a3b';
+    else if (mine.has(rn)) fill = onBase ? (dark[watchKind(rn) === 'red' ? 'red' : colKind(rn)] || dark.yellow) : rn === here ? '#ffd23c' : '#3a3d40';
+    else if (onBase && watchKind(rn) === 'red' && watchPlans(rn).some(T => NB[T].base === b.num)) fill = dark.red;
+    else if (other.get(rn) === 'base') fill = '#173d20';
+    else if (other.get(rn) === 'col') fill = '#232527';
+    const r = document.createElementNS(NS, 'rect');
+    r.setAttribute('x', G + (dx + 2) * C); r.setAttribute('y', G + (dy + 2) * C);
+    r.setAttribute('width', C - G); r.setAttribute('height', C - G); r.setAttribute('fill', fill);
     svg.append(r);
   }
   return svg;
