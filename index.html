@@ -257,7 +257,7 @@
 // ================= ВНЕШНИЙ ВИД КАРТЫ: всё меняется здесь =================
 const LOOK = {
   bg: '#0d0f10', plain: '#2b2e30', swamp: '#2a3520', wall: '#121415', roomLine: '#3b4246', exit: '#3d4245', exitLine: 'rgba(0,0,0,.65)', roomName: '#6b7378',
-  road: '#5d6468', cwall: '#4a4f52', rampart: 'rgba(90,200,120,.30)',
+  road: '#474d51', cwall: '#4a4f52', rampart: 'rgba(90,200,120,.30)',
   energy: '#ffe56d', dark: '#1a1d1f', mine: '#e8e6df', enemy: '#ff5a4a', site: '#b7beb8',
   spawn: '#ffe56d', extension: '#d8d2b0', container: '#a5845c', storage: '#c9b458', tower: '#9fb4c7', link: '#b98cff',
   other: '#8a9196', mineral: '#e0e0e0', controller: '#3c4246', fog: 'rgba(13,15,16,.35)',
@@ -269,7 +269,7 @@ const LOOK = {
   body: { W: '#ffe56d', C: '#8c8c8c', M: '#a9b7c6', A: '#f93842', R: '#5d80b2', H: '#65fd62', K: '#b99cfb', T: '#ffffff' },
   bubble: 'rgba(16,18,19,.62)', bubbleLine: 'rgba(232,230,223,.35)',
   emojiFromZoom: 9,  // с какого приближения показывать эмодзи (пикселей на клетку)
-  minZoom: 1, maxZoom: 48
+  minZoom: 1, maxZoom: 96
 };
 const POLL_MS = 20000;
 // ============================================================================
@@ -876,7 +876,17 @@ function paint() {
 
     // постройки
     const list = (stat && stat.rooms && stat.rooms[rn]) || [];
-    for (const o of list) if (o[2] === 'road') { const [cx, cy] = at(o[0], o[1]); ctx.fillStyle = LOOK.road; ctx.fillRect(cx - s * .18, cy - s * .18, s * .36, s * .36); }
+    // Дороги: точка на клетке и линии к соседним дорогам — по прямой и по диагонали, как ходят крипы
+    {
+      const rd = new Set(list.filter(o => o[2] === 'road').map(o => o[0] * 50 + o[1]));
+      ctx.strokeStyle = LOOK.road; ctx.fillStyle = LOOK.road; ctx.lineWidth = s * .36; ctx.lineCap = 'round'; ctx.beginPath();
+      for (const k of rd) {
+        const x = Math.floor(k / 50), y = k % 50, [cx, cy] = at(x, y);
+        ctx.moveTo(cx, cy); ctx.lineTo(cx, cy); // точка, если соседей нет
+        for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [1, -1]]) if (rd.has((x + dx) * 50 + y + dy)) { const [nx, ny] = at(x + dx, y + dy); ctx.moveTo(cx, cy); ctx.lineTo(nx, ny); }
+      }
+      ctx.stroke(); ctx.lineCap = 'butt';
+    }
     for (const o of list) {
       if (o[2] === 'road') continue;
       const [cx, cy] = at(o[0], o[1]), st = stores[o[0] * 50 + o[1]], fillK = st && st[3] ? st[2] / st[3] : 0;
