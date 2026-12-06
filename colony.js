@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "46",
+ "major": "47",
  "fields": [
   {
    "g": "Рабочие",
@@ -486,7 +486,7 @@
   },
   {
    "t": "Общее",
-   "h": "<ul><li>Спавны нумеруются сами: первый — база 1. Номер понадобится для флажков вроде res1.</li><li>Карта и сводка пишутся в память раз в {mapEvery} тиков, расположение построек — сразу при изменении, прочность — раз в 100 тиков.</li><li><b>Ходьба.</b> Если цель в той же комнате, крип ищет путь только внутри неё и не ступает на клетки выхода у края — так не перескакивает в соседнюю комнату и не скачет через границу. Стоит на краю — сначала шаг вглубь. Если внутри комнаты пути нет совсем — идёт через соседние.</li></ul>"
+   "h": "<ul><li>Спавны нумеруются сами: первый — база 1. Номер понадобится для флажков вроде res1.</li><li>Карта и сводка пишутся в память раз в {mapEvery} тиков, расположение построек — сразу при изменении, прочность — раз в 100 тиков.</li><li><b>Ходьба.</b> Если цель в той же комнате, крип ищет путь только внутри неё и не ступает на клетки выхода у края — так не перескакивает в соседнюю комнату и не скачет через границу. Стоит на краю — сначала шаг вглубь. Если внутри комнаты пути нет совсем — идёт через соседние.</li><li><b>Пиксели.</b> Когда ведро CPU полное (10 000), код делает из него пиксель; пиксели копятся, не продаются. Время между пикселями — по настоящим часам; в «Сводке» среднее по последней тысяче и по последней сотне со стрелкой: зелёная ▲ — сотня быстрее, красная ▼ — медленнее. После пикселя ведро пустое — запаса CPU на тяжёлые тики нет, пока не накопится.</li></ul>"
   }
  ]
 }
@@ -612,6 +612,7 @@ module.exports.loop = function () {
   if (Game.time % 10 === 0) assignRemoteWorkers();
   for (const roomName in bases) runBase(Game.rooms[roomName], bases[roomName], baseInfo(roomName), ri);
   trackSpawnBusy();
+  pixelStep();
   // Враги на базе — оповещение
   for (const roomName in bases) {
     const r = Game.rooms[roomName], hs = r.find(FIND_HOSTILE_CREEPS);
@@ -2079,6 +2080,25 @@ function rebalance() {
   }
 }
 
+// ---------- Пиксели: полное ведро CPU → пиксель; время между пикселями по настоящим часам ----------
+// Последние 1000 промежутков лежат в сегменте 3 (читается только в тик нового пикселя), средние — в Memory.px
+function pixelStep() {
+  if (!Game.cpu.generatePixel || Game.cpu.bucket < PIXEL_CPU_COST) return;
+  if (Game.cpu.generatePixel() !== OK) return;
+  const px = Memory.px || (Memory.px = { cnt: 0 }), now = Date.now();
+  px.cnt++;
+  if (px.last) {
+    let list = [];
+    try { list = JSON.parse(RawMemory.segments[3] || '[]'); } catch (e) {}
+    list.push(Math.round((now - px.last) / 1000)); // секунды
+    if (list.length > 1000) list.splice(0, list.length - 1000);
+    RawMemory.segments[3] = JSON.stringify(list);
+    const avg = a => Math.round(a.reduce((x, y) => x + y, 0) / a.length);
+    px.a1000 = avg(list); px.a100 = avg(list.slice(-100)); px.n = list.length;
+  }
+  px.last = now;
+}
+
 // ---------- Занятость спавна за последние 1500 тиков (15 корзин по 100) ----------
 function trackSpawnBusy() {
   const k = Math.floor(Game.time / 100);
@@ -2515,6 +2535,7 @@ function makeStats() {
     me: anySpawn ? anySpawn.owner.username : '',
     gcl: Game.gcl.level, gclPct: Math.floor(Game.gcl.progress / Game.gcl.progressTotal * 100),
     cpu: { used: Math.round(Game.cpu.getUsed() * 10) / 10, limit: Game.cpu.limit, bucket: Game.cpu.bucket },
+    px: { have: (Game.resources && Game.resources[PIXEL]) || 0, made: (Memory.px && Memory.px.cnt) || 0, a1000: Memory.px && Memory.px.a1000, a100: Memory.px && Memory.px.a100, n: (Memory.px && Memory.px.n) || 0, last: Memory.px && Memory.px.last },
     creeps: total, bases: bases
   };
 }
@@ -2569,7 +2590,7 @@ function writeMap() {
     for (const s of room.find(FIND_CONSTRUCTION_SITES)) r.cs.push([s.pos.x, s.pos.y, s.structureType, s.progress, s.progressTotal, s.my ? 1 : 0]);
   }
   if (changed) writeMapStatic();
-  RawMemory.setActiveSegments([1, 2]);
+  RawMemory.setActiveSegments([1, 2, 3]);
   // Колонии для карты: база, этап, когда покраснела, враги
   const col = {};
   for (const rn in remotePlans()) {

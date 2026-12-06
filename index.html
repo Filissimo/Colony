@@ -111,7 +111,7 @@
   .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:22px}
   .tile{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
   .tile b{display:block;font:800 26px "Exo 2",sans-serif;color:var(--energy)}
-  .tile span{color:var(--mute);font-size:14px}
+  .tile span{display:block;color:var(--mute);font-size:14px}
   .base{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
   .base h3{font-size:22px}.base .sub{color:var(--mute);font-size:14px;margin:4px 0 12px}
   .meter{margin:10px 0}.meter .lab{display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 10px;font-size:14px;color:var(--mute)}
@@ -1364,6 +1364,22 @@ function renderStats() {
   tile(s.creeps, 'крипов всего');
   tile(s.cpu.used + ' / ' + s.cpu.limit, 'CPU за тик');
   tile(s.cpu.bucket, 'запас CPU');
+  if (s.px) {
+    // Пиксели: сколько есть и среднее время на пиксель (тысяча и сотня)
+    const dur = sec => { const m = Math.round(sec / 60); return m < 60 ? m + ' мин' : Math.floor(m / 60) + ' ч ' + (m % 60) + ' мин'; };
+    tile(s.px.have, 'пикселей' + (s.px.made ? ' (сделано кодом ' + s.px.made + ')' : ''));
+    if (s.px.a1000) {
+      const t = el('div', 'tile'), b = el('b', '', dur(s.px.a1000));
+      t.append(b, el('span', '', 'на пиксель, среднее по ' + Math.min(1000, s.px.n)));
+      if (s.px.n > 1) {
+        const d = s.px.a100 - s.px.a1000, mk = el('span');
+        mk.textContent = 'по последним ' + Math.min(100, s.px.n) + ': ' + dur(s.px.a100) + (d < 0 ? ' ▲' : d > 0 ? ' ▼' : ' =');
+        mk.style.color = d < 0 ? '#5fd36f' : d > 0 ? '#ff5a4a' : 'var(--mute)';
+        t.append(mk);
+      }
+      tiles.append(t);
+    }
+  }
   const bases = $('bases'); bases.textContent = '';
   // Вкладки: каждая база и каждая новая база, которую основывают
   const caps = new Set(s.bases.map(b => b.room));
