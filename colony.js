@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "61",
+ "major": "62",
  "fields": [
   {
    "g": "Рабочие",
@@ -529,7 +529,7 @@
   },
   {
    "t": "Постройки с карты",
-   "h": "<ul><li>В меню базы на карте — «Построить» и список построек (пока хранилище). Выбираешь и нажимаешь клетку в комнате базы.</li><li>Пока не отправлено в игру — рисуется пунктиром; нажми на неё — «Переставить» или «Удалить». Нажатие мимо меню закрывает его, а мимо комнаты — отменяет перестановку.</li><li>В игре стройку ставят, когда уровень контроллера позволяет (хранилище — с 4 уровня). Дорогу на этой клетке убирают; экстеншены, контейнеры и дороги на эту клетку не ставят. Строят рабочие, как любую стройку.</li><li>Отправленную, но ещё не построенную можно переставить: недостроенная стройка на старом месте убирается (часть вложенного падает на землю).</li></ul>"
+   "h": "<ul><li>В меню базы на карте — «Построить» и список построек (пока хранилище). Выбираешь и нажимаешь клетку в комнате базы.</li><li>Пока не отправлено в игру — рисуется пунктиром; нажми на неё — «Переставить» или «Удалить». Нажатие мимо меню закрывает его, а мимо комнаты — отменяет перестановку.</li><li>В игре стройку ставят, когда уровень контроллера позволяет (хранилище — с 4 уровня). Дорогу на этой клетке убирают сразу, как план пришёл в игру, и новую там не строят; экстеншены, контейнеры и дороги на эту клетку не ставят. Строят рабочие, как любую стройку.</li><li>Отправленную, но ещё не построенную можно переставить: недостроенная стройка на старом месте убирается (часть вложенного падает на землю).</li></ul>"
   },
   {
    "t": "Очередь спавна",
@@ -1616,13 +1616,14 @@ function placePlanned(room) {
     if (at(LOOK_CONSTRUCTION_SITES).some(s => s.structureType === type)) { row.st = 'site'; out.push(row); continue; }
     // Переставили: недостроенную стройку этого типа не на плановой клетке убираем
     for (const cs of room.find(FIND_MY_CONSTRUCTION_SITES, { filter: s => s.structureType === type && !list.some(q => q.t === b.t && q.x === s.pos.x && q.y === s.pos.y) })) cs.remove();
+    // Дорогу на клетке убираем сразу, как план пришёл в игру (своя комната), стройку дороги — тоже
+    const roads = at(LOOK_STRUCTURES).filter(s => s.structureType === STRUCTURE_ROAD);
+    at(LOOK_CONSTRUCTION_SITES).filter(s => s.structureType === STRUCTURE_ROAD).forEach(s => s.remove());
+    roads.forEach(s => s.destroy());
     const have = room.find(FIND_STRUCTURES, { filter: s => s.structureType === type }).length + room.find(FIND_MY_CONSTRUCTION_SITES, { filter: s => s.structureType === type }).length;
     const max = (CONTROLLER_STRUCTURES[type] || {})[lvl] || 0;
     if (have >= max) { row.st = 'wait'; row.need = Object.keys(CONTROLLER_STRUCTURES[type] || {}).map(Number).find(l => CONTROLLER_STRUCTURES[type][l] > have) || 0; out.push(row); continue; }
-    // Дорогу на клетке убираем (своя комната), стройку дороги — тоже
-    const roads = at(LOOK_STRUCTURES).filter(s => s.structureType === STRUCTURE_ROAD);
-    at(LOOK_CONSTRUCTION_SITES).filter(s => s.structureType === STRUCTURE_ROAD).forEach(s => s.remove());
-    if (roads.length) { roads.forEach(s => s.destroy()); row.st = 'clear'; out.push(row); continue; } // поставим в следующий раз
+    if (roads.length) { row.st = 'clear'; out.push(row); continue; } // стройку поставим в следующий раз
     const r = room.createConstructionSite(b.x, b.y, type);
     row.st = r === OK ? 'site' : 'err'; if (r !== OK) row.err = r;
     out.push(row);
