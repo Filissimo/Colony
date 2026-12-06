@@ -1699,7 +1699,6 @@ function renderStats() {
     const facts = el('div', 'facts');
     const fact = (k, v) => { const d = el('div'); d.append(el('em', '', k + ': '), document.createTextNode(v)); facts.append(d); };
     fact('Экстеншены', b.ext + ' из ' + b.extMax); fact('Стройплощадки', b.sites);
-    if (b.conts !== undefined) fact('Контейнеры', b.conts);
     // Крипы этой комнаты — в отдельной рамке
     const crew = el('div', 'facts crew'), cf = (k, v, wide) => { const d = el('div'); d.append(el('em', '', k + ': '), document.createTextNode(v)); if (wide) d.className = 'wide'; crew.append(d); };
     if (b.hSizes) cf('Носильщики', sizesLine(b.hSizes, b.hSets), true);
