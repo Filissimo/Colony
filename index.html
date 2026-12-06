@@ -263,7 +263,7 @@ const LOOK = {
   energy: '#ffe56d', dark: '#1a1d1f', mine: '#e8e6df', enemy: '#ff5a4a', site: '#b7beb8',
   spawn: '#ffe56d', extension: '#d8d2b0', container: '#a5845c', storage: '#c9b458', tower: '#9fb4c7', link: '#b98cff',
   other: '#8a9196', mineral: '#e0e0e0', controller: '#3c4246', fog: 'rgba(13,15,16,.35)',
-  capital: 'rgba(80,140,255,.08)', reserved: 'rgba(70,200,100,.065)', colony: 'rgba(255,215,60,.06)', orange: 'rgba(255,140,40,.09)', red: 'rgba(255,60,50,.1)',
+  capital: 'rgba(80,140,255,.08)', enemyBase: 'rgba(130,20,20,.32)', enemyCol: 'rgba(150,75,10,.28)', enemyBaseLine: '#8e2a22', enemyColLine: '#a5641e', reserved: 'rgba(70,200,100,.065)', colony: 'rgba(255,215,60,.06)', orange: 'rgba(255,140,40,.09)', red: 'rgba(255,60,50,.1)',
   nose: '#d6d9db', fillEmpty: '#3a3914',
   // Фигуры крипов по ролям: форма и цвет обводки
   roles: { miner: ['square', '#ffe56d'], researcher: ['square', '#b98cff'], hauler: ['circle', '#7fd3ff'], courier: ['octagon', '#6b7176'], thief: ['octagon', '#6b7176'],
@@ -897,6 +897,17 @@ function colLevel(rn) {
   return 'ур. ' + c.st + (c.st === 2 ? ', стройка' : '') + (c.redT ? ', враги видели' : '');
 }
 const FOUND_ST = { scout: 'разведка пути', red: 'враги на пути!', gcl: 'ждёт уровня GCL', cap: 'ждёт вместимости 650', ready: 'клеймер в очереди', claim: 'клеймер в пути', fail: 'клеймер погиб', build: 'строят спавн', done: 'готово' };
+// Чужой игрок в комнате: { name, kind: 'base' (владеет контроллером) | 'col' (резерв) } — по контроллеру из карты или из /objects
+function enemyOf(rn) {
+  let who = '', lvl = 0;
+  const lr = live && live.rooms && live.rooms[rn];
+  if (lr && lr.ctl) { if (lr.ctl[7]) return null; who = lr.ctl[5]; lvl = lr.ctl[2]; }
+  else { const c = (far[rn] || []).find(o => o[2] === 'controller'); if (c) { who = c[4]; lvl = c[3]; } }
+  if (!who) return null;
+  const res = / \(резерв\)$/.test(who), name = who.replace(/ \(резерв\)$/, '');
+  if (!name || name === me) return null;
+  return { name, kind: lvl > 0 && !res ? 'base' : 'col' };
+}
 const foundOf = rn => (live && live.found && live.found[rn]) || null;
 // Комната пути новой базы с врагами: 'red' — не одобрено, 'orange' — «всё равно основать»
 function watchKind(rn) {
@@ -918,6 +929,15 @@ function roomLabel(rn, ox, oy, s) {
   const k = watchKind(rn) === 'red' ? 'red' : p && p.mode ? colKind(rn) : watchKind(rn) || (nb ? 'yellow' : '');
   ctx.fillStyle = k === 'red' ? LOOK.enemy : k === 'orange' ? '#ffa04a' : k === 'green' ? '#5fd36f' : k ? LOOK.energy : capitals().has(rn) ? '#7fa8ff' : LOOK.roomName; ctx.fillText(text, ox + 8, oy + 7);
   labels.push({ rn, x: ox + 2, y: oy + 2, w, h });
+  // Ник чужого игрока — под названием комнаты
+  const en = !p && !nb ? enemyOf(rn) : null;
+  if (en) {
+    let nm = en.name; const fs2 = Math.max(11, fs - 2); ctx.font = '600 ' + fs2 + 'px Rubik, sans-serif';
+    while (nm.length > 1 && ctx.measureText(nm).width + 12 > room) nm = nm.slice(0, -1);
+    const w2 = ctx.measureText(nm).width + 12;
+    ctx.fillStyle = 'rgba(13,15,16,.7)'; ctx.fillRect(ox + 2, oy + 2 + h, w2, fs2 + 8);
+    ctx.fillStyle = en.kind === 'base' ? '#ff6a5a' : '#ffa04a'; ctx.fillText(nm, ox + 8, oy + 6 + h);
+  }
 }
 function labelAt(e) {
   const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
@@ -943,6 +963,7 @@ function paint() {
     const tint = capitals().has(rn) ? LOOK.capital : wk === 'red' ? LOOK.red : REM[rn] && REM[rn].mode ? LOOK[{ red: 'red', orange: 'orange', green: 'reserved', yellow: 'colony' }[colKind(rn)]] :
       wk === 'orange' ? LOOK.orange : NB[rn] ? LOOK.capital : null;
     if (tint) { ctx.fillStyle = tint; ctx.fillRect(ox, oy, size, size); }
+    else { const en = enemyOf(rn); if (en) { ctx.fillStyle = en.kind === 'base' ? LOOK.enemyBase : LOOK.enemyCol; ctx.fillRect(ox, oy, size, size); } }
     ctx.strokeStyle = LOOK.roomLine; ctx.lineWidth = 1; ctx.strokeRect(ox + .5, oy + .5, size - 1, size - 1);
     const at = (x, y) => [ox + (x + .5) * s, oy + (y + .5) * s];
     const lr = live && live.rooms && live.rooms[rn];
@@ -1092,6 +1113,26 @@ function paint() {
       if (edge(-1, 0)) { ctx.moveTo(ox + 1, oy); ctx.lineTo(ox + 1, oy + z); }
       if (edge(1, 0)) { ctx.moveTo(ox + z - 1, oy); ctx.lineTo(ox + z - 1, oy + z); }
       ctx.stroke();
+    }
+  }
+  // Чужие игроки: граница вокруг всех их комнат; у базы — тёмно-красная, у колонии — тёмно-оранжевая
+  {
+    const owners = {};
+    for (const rn of roomNames()) { const en = enemyOf(rn); if (en) (owners[en.name] = owners[en.name] || new Map()).set(rn, en.kind); }
+    ctx.lineWidth = 2;
+    for (const name in owners) {
+      const g = owners[name];
+      for (const [rn, kind] of g) {
+        const p = roomXY(rn); if (!p) continue;
+        const ox = (p[0] * 50 - view.x) * s, oy = (p[1] * 50 - view.y) * s, z = 50 * s;
+        const edge = (dx, dy) => !g.has(roomName(p[0] + dx, p[1] + dy));
+        ctx.strokeStyle = kind === 'base' ? LOOK.enemyBaseLine : LOOK.enemyColLine; ctx.beginPath();
+        if (edge(0, -1)) { ctx.moveTo(ox, oy + 1); ctx.lineTo(ox + z, oy + 1); }
+        if (edge(0, 1)) { ctx.moveTo(ox, oy + z - 1); ctx.lineTo(ox + z, oy + z - 1); }
+        if (edge(-1, 0)) { ctx.moveTo(ox + 1, oy); ctx.lineTo(ox + 1, oy + z); }
+        if (edge(1, 0)) { ctx.moveTo(ox + z - 1, oy); ctx.lineTo(ox + z - 1, oy + z); }
+        ctx.stroke();
+      }
     }
   }
   // Где крипы переходят между комнатами — граница темнее (и линия комнат, и рамка системы)
