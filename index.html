@@ -122,7 +122,8 @@
   .facts{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px}
   .colony{border-left:3px solid #ffd23c;padding:4px 0 4px 10px;margin-top:10px}.colony .sub{color:var(--mute);font-size:14px;margin:2px 0 0}.colony .warn{color:#ffa04a;font-size:14px}
   .base > .warn{color:#ff8a7a;font-size:14px;margin:6px 0}
-  .facts div{white-space:nowrap;max-width:100%}.facts div.wide{white-space:normal;flex-basis:100%}.facts em{font-style:normal;color:var(--mute)}
+  .facts div{white-space:nowrap;max-width:100%}
+  .crew{border:1px solid var(--line);background:rgba(255,255,255,.04);border-radius:8px;padding:8px 10px;margin:8px 0}.facts div.wide{white-space:normal;flex-basis:100%}.facts em{font-style:normal;color:var(--mute)}
 </style>
 <section class="panel" id="p-stats"><div class="wrap page">
   <h2>Сводка</h2>
@@ -264,7 +265,7 @@ const LOOK = {
   nose: '#d6d9db', fillEmpty: '#3a3914',
   // Фигуры крипов по ролям: форма и цвет обводки
   roles: { miner: ['square', '#ffe56d'], researcher: ['square', '#b98cff'], hauler: ['circle', '#7fd3ff'], courier: ['octagon', '#6b7176'], thief: ['octagon', '#6b7176'],
-    lhauler: ['circle', '#4fd06a'], pioneer: ['octagon', '#f0a35e'], worker: ['octagon', '#c9ced1'], scout: ['triangle', '#9aa1a6'], claimer: ['pentagon', '#ff8fc8'] }, border: '#ffd23c',
+    lhauler: ['circle', '#4fd06a'], pioneer: ['octagon', '#f0a35e'], guard: ['hexagon', '#ff6a5a'], worker: ['octagon', '#c9ced1'], scout: ['triangle', '#9aa1a6'], claimer: ['pentagon', '#ff8fc8'] }, border: '#ffd23c',
   body: { W: '#ffe56d', C: '#8c8c8c', M: '#a9b7c6', A: '#f93842', R: '#5d80b2', H: '#65fd62', K: '#b99cfb', T: '#ffffff' },
   bubble: 'rgba(16,18,19,.62)', bubbleLine: 'rgba(232,230,223,.35)',
   emojiFromZoom: 9,  // с какого приближения показывать эмодзи (пикселей на клетку)
@@ -293,8 +294,8 @@ document.querySelector('.tabs').addEventListener('click', e => { const b = e.tar
 
 // ---------- Справочники ----------
 let SAY = { harvest: ['⛏', 'Копает энергию у источника'], fill: ['🪂', 'Несёт энергию в спавн или экстеншены'], build: ['⚒', 'Строит'], repair: ['🔧', 'Чинит'], upgrade: ['🔬', 'Улучшает контроллер'], take: ['🚚', 'Берёт энергию из контейнера'], haul: ['🚛', 'Носильщик везёт энергию в контейнер'], stash: ['💼', 'Шахтёр складывает энергию в контейнер'], idle: ['❓', 'Задачи нет'] };
-const ROLES = { worker: 'Рабочий', miner: 'Шахтёр', hauler: 'Носильщик', researcher: 'Исследователь', thief: 'Курьер', courier: 'Курьер', scout: 'Разведчик', pioneer: 'Строитель', claimer: 'Клеймер', lhauler: 'Дальнобойщик', guard: 'Охранник', reserver: 'Резерватор' };
-const ROLES_PL = { worker: 'Рабочие', miner: 'Шахтёры', hauler: 'Носильщики', researcher: 'Исследователи', thief: 'Курьеры', courier: 'Курьеры', scout: 'Разведчики', pioneer: 'Строители', claimer: 'Клеймеры', lhauler: 'Дальнобойщики', guard: 'Охранники', reserver: 'Резерваторы' };
+const ROLES = { worker: 'Рабочий', miner: 'Шахтёр', hauler: 'Носильщик', researcher: 'Исследователь', thief: 'Курьер', courier: 'Курьер', scout: 'Разведчик', pioneer: 'Строитель', guard: 'Охранник', claimer: 'Клеймер', lhauler: 'Дальнобойщик', guard: 'Охранник', reserver: 'Резерватор' };
+const ROLES_PL = { worker: 'Рабочие', miner: 'Шахтёры', hauler: 'Носильщики', researcher: 'Исследователи', thief: 'Курьеры', courier: 'Курьеры', scout: 'Разведчики', pioneer: 'Строители', guard: 'Охранники', claimer: 'Клеймеры', lhauler: 'Дальнобойщики', guard: 'Охранники', reserver: 'Резерваторы' };
 const PARTS = { W: 'WORK', C: 'CARRY', M: 'MOVE', A: 'ATTACK', R: 'RANGED_ATTACK', H: 'HEAL', K: 'CLAIM', T: 'TOUGH' };
 const TYPES = { spawn: 'Спавн', extension: 'Экстеншен', road: 'Дорога', constructedWall: 'Стена', rampart: 'Рампарт', container: 'Контейнер', storage: 'Хранилище', tower: 'Башня', link: 'Линк', extractor: 'Экстрактор', lab: 'Лаборатория', terminal: 'Терминал', observer: 'Обсервер', powerSpawn: 'Пауэр-спавн', factory: 'Фабрика', nuker: 'Ядерка', keeperLair: 'Логово стража', portal: 'Портал', invaderCore: 'Ядро захватчиков', mineral: 'Минерал' };
 const FLAGS = [
@@ -307,8 +308,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;'
 function renderEmo() { $('emo').innerHTML = Object.values(SAY).map(e => '<tr><td class="e">' + esc(e[0]) + '</td><td>' + esc(e[1]) + '</td></tr>').join(''); }
 renderEmo();
 $('flags').innerHTML = FLAGS.map(f => '<tr' + (f[2] ? '' : ' class="off"') + '><td class="f">' + f[0] + '</td><td>' + f[1] + '</td></tr>').join('');
-const SHAPES = { square: 'квадрат', circle: 'круг', octagon: 'восьмиугольник, гранью вперёд', triangle: 'треугольник, углом вперёд', pentagon: 'пятиугольник, углом вперёд' };
-$('parts').innerHTML = ['worker', 'miner', 'researcher', 'hauler', 'courier', 'lhauler', 'scout', 'claimer'].map(r => { const [f, col] = LOOK.roles[r];
+const SHAPES = { hexagon: 'шестиугольник', square: 'квадрат', circle: 'круг', octagon: 'восьмиугольник, гранью вперёд', triangle: 'треугольник, углом вперёд', pentagon: 'пятиугольник, углом вперёд' };
+$('parts').innerHTML = ['worker', 'miner', 'researcher', 'hauler', 'courier', 'lhauler', 'scout', 'claimer', 'pioneer', 'guard'].map(r => { const [f, col] = LOOK.roles[r];
   return '<tr><td>' + ROLES[r] + '</td><td><span class="sw" style="background:none;border:2px solid ' + col + ';border-radius:' + (f === 'circle' ? '50%' : '2px') + '"></span>' + SHAPES[f] + '</td></tr>'; }).join('');
 
 // ---------- Настройки колонии и код ----------
@@ -369,7 +370,7 @@ function checkEpoch() {
   if (EPOCH === null && !e) { EPOCH = 0; store.set('colony.epoch', 0); return; }
   EPOCH = e; store.set('colony.epoch', e);
   if (!e) return;
-  REM = {}; NB = {}; RES = {}; ACK = {};
+  REM = {}; NB = {}; RES = {}; ACK = {}; GBB = {}; GA = {}; saveGuards();
   store.set('colony.remotes', REM); store.set('colony.newBases', NB); store.set('colony.resByBase', RES); store.set('colony.ack', ACK);
   fitted = false;
   build(); renderResCtl(); showAge();
@@ -380,6 +381,7 @@ function takeGame() {
   const g = stat.cfg, [, gMin] = String(stat.ver).split('.');
   for (const f of F) if (f.id in g) S[f.id] = g[f.id];
   if (g.epoch !== undefined) { EPOCH = g.epoch; store.set('colony.epoch', EPOCH); }
+  GBB = JSON.parse(JSON.stringify(g.guardsByBase || {})); GA = JSON.parse(JSON.stringify(g.guardAt || {})); saveGuards();
   REM = JSON.parse(JSON.stringify(g.remotes || {})); RES = JSON.parse(JSON.stringify(g.researchersByBase || {})); NB = JSON.parse(JSON.stringify(g.newBases || {}));
   save(); store.set('colony.remotes', REM); store.set('colony.resByBase', RES); store.set('colony.newBases', NB);
   store.set('colony.rev', { major: VER, minor: +gMin, cfg: JSON.stringify(cfgFull()) });
@@ -392,10 +394,13 @@ let REM = store.get('colony.remotes', {});
 Object.keys(REM).forEach((rn, i) => { const p = REM[rn]; if (!p.mode) { delete REM[rn]; return; } p.mode = 1; if (p.ord === undefined) p.ord = i + 1; });
 let RES = store.get('colony.resByBase', {});
 // Новые базы: { W1N1: { base, x, y — клетка спавна, ok: { комната: redT }, retry } }
-let NB = store.get('colony.newBases', {}); // своё число исследователей у каждой базы
+let NB = store.get('colony.newBases', {});
+// Охранники: число по базам { номер: n } и комната дежурства, когда везде безопасно { номер: комната }
+let GBB = store.get('colony.guardsByBase', {}), GA = store.get('colony.guardAt', {});
+const saveGuards = () => { store.set('colony.guardsByBase', GBB); store.set('colony.guardAt', GA); }; // своё число исследователей у каждой базы
 // Эпоха — номер тика последнего респавна; планы колоний и баз в игре действуют только с той же эпохой
 let EPOCH = store.get('colony.epoch', null);
-const cfgFull = () => Object.assign({}, S, { remotes: REM, researchersByBase: RES, newBases: NB }, EPOCH ? { epoch: EPOCH } : {});
+const cfgFull = () => Object.assign({}, S, { remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA }, EPOCH ? { epoch: EPOCH } : {});
 function pendingVer() {
   const r = rev(), cur = JSON.stringify(cfgFull());
   return VER + '.' + (r.cfg !== null && r.cfg !== cur ? r.minor + 1 : r.minor);
@@ -411,7 +416,7 @@ function build() {
   $('verNow').textContent = v;
   if (!TPL) return;
   $('code').value = TPL.split('/*VER*/').join(v).replace('/*CFG*/', JSON.stringify(cfgFull(), null, 2));
-  $('cfg').value = JSON.stringify({ app: 'screeps-colony', ver: VER, settings: S, remotes: REM, researchersByBase: RES, newBases: NB }, null, 1);
+  $('cfg').value = JSON.stringify({ app: 'screeps-colony', ver: VER, settings: S, remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA }, null, 1);
   renderRules();
 }
 
@@ -544,6 +549,15 @@ function diffList() {
     out.push({ text: 'Новая база ' + esc(rn) + ': ' + nbText(a) + ' → <b>' + nbText(b) + '</b>',
       undo: () => { if (a) NB[rn] = JSON.parse(JSON.stringify(a)); else delete NB[rn]; store.set('colony.newBases', NB); draw(); } });
   }
+  const oG = old.guardsByBase || {}, oA = old.guardAt || {};
+  for (const num of [...new Set(Object.keys(oG).concat(Object.keys(GBB)))].sort((x, y) => x - y)) {
+    const a = oG[num] || 0, b = GBB[num] || 0; if (a === b) continue;
+    out.push({ text: 'Охранники, база ' + num + ': ' + a + ' → <b>' + b + '</b>', undo: () => { if (oG[num] === undefined) delete GBB[num]; else GBB[num] = oG[num]; saveGuards(); renderStats(); } });
+  }
+  for (const num of [...new Set(Object.keys(oA).concat(Object.keys(GA)))].sort((x, y) => x - y)) {
+    const a = oA[num] || 'база', b = GA[num] || 'база'; if (a === b) continue;
+    out.push({ text: 'Охрана базы ' + num + ', когда везде безопасно: ' + esc(a) + ' → <b>' + esc(b) + '</b>', undo: () => { if (oA[num] === undefined) delete GA[num]; else GA[num] = oA[num]; saveGuards(); } });
+  }
   const oB = old.researchersByBase || {}, dflt = o => o.researchers === undefined ? S.researchers : o.researchers;
   for (const num of [...new Set(Object.keys(oB).concat(Object.keys(RES)))].sort((x, y) => x - y)) {
     const a = oB[num] === undefined ? dflt(old) : oB[num], b = resFor(num);
@@ -602,7 +616,7 @@ async function sendToGame(st) {
 }
 $('copyCfg').addEventListener('click', () => copy('cfg', 'cfgSt'));
 $('doImp').addEventListener('click', () => {
-  try { const o = JSON.parse($('imp').value); S = clean(o.settings || o); if (o.remotes) { REM = o.remotes; store.set('colony.remotes', REM); } if (o.researchersByBase) { RES = o.researchersByBase; store.set('colony.resByBase', RES); } if (o.newBases) { NB = o.newBases; store.set('colony.newBases', NB); } save(); renderForm(); build(); draw(); $('impSt').textContent = 'Загружено'; $('imp').value = ''; }
+  try { const o = JSON.parse($('imp').value); S = clean(o.settings || o); if (o.remotes) { REM = o.remotes; store.set('colony.remotes', REM); } if (o.researchersByBase) { RES = o.researchersByBase; store.set('colony.resByBase', RES); } if (o.newBases) { NB = o.newBases; store.set('colony.newBases', NB); } if (o.guardsByBase) GBB = o.guardsByBase; if (o.guardAt) GA = o.guardAt; saveGuards(); save(); renderForm(); build(); draw(); $('impSt').textContent = 'Загружено'; $('imp').value = ''; }
   catch (e) { $('impSt').textContent = 'Не похоже на текст настроек'; }
 });
 
@@ -820,7 +834,7 @@ function draw() { if (!raf) raf = requestAnimationFrame(paint); }
 function creepShape(cx, cy, r, shape, face) {
   ctx.beginPath();
   if (shape === 'circle') { ctx.arc(cx, cy, r, 0, Math.PI * 2); return; }
-  const n = { square: 4, octagon: 8, triangle: 3, pentagon: 5 }[shape];
+  const n = { square: 4, octagon: 8, triangle: 3, pentagon: 5, hexagon: 6 }[shape];
   const k = shape === 'square' ? r * 1.2 : shape === 'triangle' ? r * 1.25 : r * 1.08; // на глаз одного размера с кругом
   const a0 = shape === 'octagon' ? face + Math.PI / 8 : shape === 'square' ? face + Math.PI / 4 : face;
   for (let i = 0; i <= n; i++) { const a = a0 + i * 2 * Math.PI / n, x = cx + Math.cos(a) * k, y = cy + Math.sin(a) * k; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
@@ -1174,7 +1188,19 @@ function baseGroups() {
 const menu = $('roomMenu');
 function openRoomMenu(l, e) {
   const rn = l.rn, bases = (live && live.stats && live.stats.bases) || [];
-  if (bases.some(b => b.room === rn)) { menu.innerHTML = '<b>' + esc(rn) + '</b><p>Это твоя база.</p>' + alertHtml(rn) + '<div class="bar"><button id="rmClose">Закрыть</button></div>'; bindAck(rn); }
+  if (bases.some(b => b.room === rn)) {
+    const b = bases.find(x => x.room === rn), cnt = (id, label, v) => '<div class="bar" style="align-items:center;gap:8px;margin:6px 0"><em>' + label + ':</em><button data-c="' + id + '" data-d="-1">−</button><b>' + v + '</b><button data-c="' + id + '" data-d="1">+</button></div>';
+    let ctl = '';
+    if (F.some(x => x.id === 'researchers')) ctl += cnt('r', 'Исследователи', ((b.roles && b.roles.researcher) || 0) + '/' + resFor(b.num));
+    if ((b.energyCap || 0) >= 690) ctl += cnt('g', 'Охранники', ((b.roles && b.roles.guard) || 0) + '/' + (GBB[b.num] || 0));
+    menu.innerHTML = '<b>' + esc(rn) + '</b><p>База ' + b.num + '.</p>' + alertHtml(rn) + ctl + guardHere(rn, b.num) + '<div class="bar"><button id="rmClose">Закрыть</button></div><div class="status" id="rmSt"></div>';
+    bindAck(rn); bindGuardHere(rn, b.num);
+    menu.querySelectorAll('button[data-c]').forEach(bt => bt.addEventListener('click', () => {
+      const d = +bt.dataset.d;
+      if (bt.dataset.c === 'r') setResearchers(b.num, d); else { GBB[b.num] = Math.max(0, Math.min(20, (GBB[b.num] || 0) + d)); saveGuards(); build(); renderStats(); }
+      openRoomMenu(l, e);
+    }));
+  }
   else if (!bases.length) { menu.innerHTML = '<b>' + esc(rn) + '</b><p>Нет данных о базах — подожди обновления карты.</p><div class="bar"><button id="rmClose">Закрыть</button></div>'; }
   else if (NB[rn]) {
     // Комната новой базы
@@ -1232,6 +1258,7 @@ function openRoomMenu(l, e) {
     }
     info += tun;
     btn.push('<button id="nbGo">Основать базу</button>', '<button id="rmDrop">Забросить колонию</button>', '<button id="rmClose">Закрыть</button>');
+    info += guardHere(rn, p.base);
     // Перевести колонию к другой базе
     const move = bases.length > 1 ? '<label class="rmL">База колонии</label><div class="bar" style="flex-wrap:wrap"><select id="rmBase">' +
       bases.map(x => '<option value="' + x.num + '"' + (x.num === p.base ? ' selected' : '') + '>База ' + x.num + ' · ' + esc(x.room) + '</option>').join('') +
@@ -1240,7 +1267,7 @@ function openRoomMenu(l, e) {
     // Перевод: у новой базы колония становится последней по счёту (как будто та основала ещё одну)
     if ($('rmMove')) $('rmMove').addEventListener('click', () => { const nb = +$('rmBase').value; if (nb === p.base) return; p.base = nb; p.ord = Math.max(0, ...Object.values(REM).map(q => q.ord || 0)) + 1; applyRem(rn); });
     $('nbGo').addEventListener('click', () => startPick(rn, p.base));
-    bindWatch(rn);
+    bindWatch(rn); bindGuardHere(rn, p.base);
     if ($('rmAck')) $('rmAck').addEventListener('click', () => { ACK[rn] = c.alert.start; store.set('colony.ack', ACK); menu.style.display = 'none'; draw(); renderStats(); });
     if ($('rmCour')) $('rmCour').addEventListener('click', () => { p.okCour = c.redT; applyRem(rn); });
     if ($('rmDev')) $('rmDev').addEventListener('click', () => { p.okDev = c.redT; applyRem(rn); });
@@ -1273,6 +1300,14 @@ function bindWatch(rn) {
 }
 // Изменения с карты только сохраняются; в игру — всегда из вкладки «Код»
 const SEND_HINT = 'Сохранено. В игру — во вкладке «Код» → «Отправить в игру»';
+// «Охранять здесь»: куда идут охранники базы, когда инвейдерам прийти неоткуда
+function guardHere(rn, num) {
+  const on = (GA[num] || ((live.stats.bases || []).find(b => b.num === num) || {}).room) === rn;
+  return '<div class="bar" style="align-items:center;flex-wrap:wrap;margin:6px 0">' + (on ? '<span class="status">🛡️ Охрана здесь, когда везде безопасно</span>' : '<button id="gHere">Охранять здесь</button>') + '</div>';
+}
+function bindGuardHere(rn, num) {
+  if ($('gHere')) $('gHere').addEventListener('click', () => { GA[num] = rn; saveGuards(); build(); menu.style.display = 'none'; $('mapSt').textContent = SEND_HINT; });
+}
 function applyNB() {
   store.set('colony.newBases', NB); build(); draw(); renderStats();
   menu.style.display = 'none'; $('mapSt').textContent = SEND_HINT;
@@ -1526,21 +1561,12 @@ function renderStats() {
     const fact = (k, v) => { const d = el('div'); d.append(el('em', '', k + ': '), document.createTextNode(v)); facts.append(d); };
     fact('Экстеншены', b.ext + ' из ' + b.extMax); fact('Стройплощадки', b.sites);
     if (b.conts !== undefined) fact('Контейнеры', b.conts);
-    if (b.hSizes) {
-      fact('Носильщики', sizesLine(b.hSizes, b.hSets)); facts.lastChild.className = 'wide';
-    } else if (b.hNorm) fact('Норма носильщиков', b.hNorm);
-    if (F.some(x => x.id === 'researchers')) {
-      const d = el('div'); d.style.cssText = 'display:flex;align-items:center;gap:8px';
-      const minus = el('button', '', '−'), plus = el('button', '', '+');
-      minus.style.cssText = plus.style.cssText = 'min-height:36px;padding:0 12px';
-      minus.addEventListener('click', () => setResearchers(b.num, -1));
-      plus.addEventListener('click', () => setResearchers(b.num, 1));
-      const want = resFor(b.num), inGame = b.researchers, have = (b.roles && b.roles.researcher) || 0;
-      d.append(el('em', '', 'Исследователи: '), minus, el('b', '', have + '/' + want), plus);
-      if (inGame !== undefined && inGame !== want) d.append(el('span', 'status', '(в игре ' + inGame + ')'));
-      facts.append(d);
-    }
-    for (const r in b.roles) if (!(r === 'hauler' && b.hSizes) && r !== 'researcher') fact(ROLES_PL[r] || r, b.roles[r]);
+    // Крипы этой комнаты — в отдельной рамке
+    const crew = el('div', 'facts crew'), cf = (k, v, wide) => { const d = el('div'); d.append(el('em', '', k + ': '), document.createTextNode(v)); if (wide) d.className = 'wide'; crew.append(d); };
+    if (b.hSizes) cf('Носильщики', sizesLine(b.hSizes, b.hSets), true);
+    if (F.some(x => x.id === 'researchers')) cf('Исследователи', ((b.roles && b.roles.researcher) || 0) + '/' + resFor(b.num));
+    for (const r in b.roles) if (!(r === 'hauler' && b.hSizes) && r !== 'researcher') cf(ROLES_PL[r] || r, b.roles[r]);
+    if (GBB[b.num] || b.guards) cf('Охранников у базы всего', (b.guards || 0) + '/' + (GBB[b.num] || 0), true);
     // Очередь спавна: кого делает или ждёт и для какой комнаты (мини-карта комнаты)
     for (const q of b.queue || []) {
       const d = el('div'); d.className = 'wide';
@@ -1555,6 +1581,7 @@ function renderStats() {
     }
     for (const [n, pct, sp, wt, hd] of b.busy || []) fact('Спавн ' + n + ' занят', pct + '% за 1500 тиков' + (sp !== undefined ? ' (спавнит ' + sp + '%, ждёт энергию ' + wt + '%' + (hd !== undefined ? ', держит под смену ' + hd + '%' : '') + ')' : '')); facts.lastChild.className = 'wide';
     box.append(facts);
+    if (crew.childNodes.length) box.append(crew);
     renderSources(b.sources, box);
     // Колонии базы
     for (const c of b.colonies || []) {
@@ -1562,7 +1589,7 @@ function renderStats() {
       d.append(miniMap(b, c.room), el('b', '', c.room + ' · ' + colLevel(c.room)));
       const parts = Object.keys(c.roles).filter(r => !(r === 'lhauler' && c.lSizes)).map(r => (ROLES_PL[r] || r) + ': ' + c.roles[r]);
       if (c.lSizes && (Object.keys(c.lSizes).length || c.lNorm)) parts.push('Дальнобойщики: ' + sizesLine(c.lSizes, c.lNorm));
-      if (parts.length) d.append(el('div', 'sub', parts.join(' · ')));
+      if (parts.length) d.append(el('div', 'sub crew', parts.join(' · ')));
       const ca = colOf(c.room);
       if (ca && ca.alert) d.append(el('div', 'warn', (alertOn(c.room) ? '❗ ' : '') + 'Враги в колонии: видели ' + ago(live.t - ca.alert.t, ca.alert.at)));
       if (c.seen !== null && c.redT) d.append(el('div', 'warn', 'Врага видели ' + ago(c.seen, c.seenAt) + (k === 'orange' && c.cour !== null ? ', курьеры работают уже ' + c.cour + ' тиков' : '')));
