@@ -261,7 +261,7 @@ const LOOK = {
   energy: '#ffe56d', dark: '#1a1d1f', mine: '#e8e6df', enemy: '#ff5a4a', site: '#b7beb8',
   spawn: '#ffe56d', extension: '#d8d2b0', container: '#a5845c', storage: '#c9b458', tower: '#9fb4c7', link: '#b98cff',
   other: '#8a9196', mineral: '#e0e0e0', controller: '#3c4246', fog: 'rgba(13,15,16,.35)',
-  capital: 'rgba(70,200,100,.065)', colony: 'rgba(255,215,60,.06)', orange: 'rgba(255,140,40,.09)', red: 'rgba(255,60,50,.1)',
+  capital: 'rgba(80,140,255,.08)', reserved: 'rgba(70,200,100,.065)', colony: 'rgba(255,215,60,.06)', orange: 'rgba(255,140,40,.09)', red: 'rgba(255,60,50,.1)',
   nose: '#d6d9db', fillEmpty: '#3a3914',
   // Фигуры крипов по ролям: форма и цвет обводки
   roles: { miner: ['square', '#ffe56d'], researcher: ['square', '#b98cff'], hauler: ['circle', '#7fd3ff'], courier: ['octagon', '#6b7176'], thief: ['octagon', '#6b7176'],
@@ -810,10 +810,27 @@ function circle(x, y, r, fill, stroke, lw) {
 let labels = [];
 // Колония: что о ней знает игра (из карты)
 const colOf = rn => (live && live.col && live.col[rn]) || null;
-function colKind(rn) { // 'red' | 'orange' | 'yellow'
+function colKind(rn) { // 'red' | 'orange' | 'green' (под нашим резервом) | 'yellow'
   const c = colOf(rn); if (!c) return 'yellow';
   if (c.st === 'red') return 'red';
-  return c.redT ? 'orange' : 'yellow';
+  return c.redT ? 'orange' : c.res ? 'green' : 'yellow';
+}
+// Оповещение о врагах в зелёной колонии: «❗», пока игрок не отметил, что видел (хранится только в браузере)
+let ACK = store.get('colony.ack', {});
+const alertOn = rn => { const c = colOf(rn); return !!(c && c.alert && ACK[rn] !== c.alert.start); };
+// Сколько назад: тики и настоящее время. Тики бывают разной длины, поэтому время — по отметке, которую ставит сама игра (at);
+// если её нет (старые записи) — примерно, по средней длине тика между двумя замерами карты
+function tickMs() {
+  const r = store.get('colony.tickRate', null);
+  if (live && live.at && live.t) {
+    if (!r || live.t - r.t > 50000 || live.t < r.t) store.set('colony.tickRate', { t: live.t, at: live.at });
+    else if (live.t - r.t > 20) return (live.at - r.at) / (live.t - r.t);
+  }
+  return 3000;
+}
+function ago(ticks, at) {
+  const min = Math.max(0, Math.round((at ? Date.now() - at : ticks * tickMs()) / 60000));
+  return ticks + ' тиков назад (' + (at ? '' : '≈ ') + (min < 60 ? min + ' мин' : Math.floor(min / 60) + ' ч ' + (min % 60) + ' мин') + ')';
 }
 function colLevel(rn) {
   const c = colOf(rn); if (!c) return 'ждёт отправки';
@@ -832,16 +849,16 @@ function watchKind(rn) {
 }
 function roomLabel(rn, ox, oy, s) {
   const p = REM[rn], nb = NB[rn], f = foundOf(rn);
-  let text = rn + (nb ? ' · новая база ← ' + nb.base + ' · ' + (f ? FOUND_ST[f.st] || f.st : 'ждёт отправки') : p && p.mode ? ' · колония ' + p.base + ' · ' + colLevel(rn) : '');
+  let text = (alertOn(rn) ? '❗' : '') + rn + (nb ? ' · новая база ← ' + nb.base + ' · ' + (f ? FOUND_ST[f.st] || f.st : 'ждёт отправки') : p && p.mode ? ' · колония ' + p.base + ' · ' + colLevel(rn) : '');
   const fs = Math.max(12, Math.min(16, s * 1.2));
   ctx.font = '600 ' + fs + 'px Rubik, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   // Не шире своей комнаты: иначе подпись налезает на соседнюю и нажатие открывает не ту
   const room = 50 * s - 4;
-  if (ctx.measureText(text).width + 12 > room) { while (text.length > rn.length && ctx.measureText(text + '…').width + 12 > room) text = text.slice(0, -1); if (text !== rn) text += '…'; }
+  if (ctx.measureText(text).width + 12 > room) { const keep = rn.length + (alertOn(rn) ? 2 : 0); while (text.length > keep && ctx.measureText(text + '…').width + 12 > room) text = text.slice(0, -1); if (text !== rn) text += '…'; }
   const w = Math.min(ctx.measureText(text).width + 12, Math.max(room, ctx.measureText(rn).width + 12)), h = fs + 10;
   ctx.fillStyle = 'rgba(13,15,16,.7)'; ctx.fillRect(ox + 2, oy + 2, w, h);
   const k = watchKind(rn) === 'red' ? 'red' : p && p.mode ? colKind(rn) : watchKind(rn) || (nb ? 'yellow' : '');
-  ctx.fillStyle = k === 'red' ? LOOK.enemy : k === 'orange' ? '#ffa04a' : k ? LOOK.energy : LOOK.roomName; ctx.fillText(text, ox + 8, oy + 7);
+  ctx.fillStyle = k === 'red' ? LOOK.enemy : k === 'orange' ? '#ffa04a' : k === 'green' ? '#5fd36f' : k ? LOOK.energy : capitals().has(rn) ? '#7fa8ff' : LOOK.roomName; ctx.fillText(text, ox + 8, oy + 7);
   labels.push({ rn, x: ox + 2, y: oy + 2, w, h });
 }
 function labelAt(e) {
@@ -865,7 +882,7 @@ function paint() {
     if (!seen) { ctx.fillStyle = LOOK.fog; ctx.fillRect(ox, oy, size, size); }
     // Столица — зелёная, колонии — жёлтые, оранжевые или красные
     const wk = watchKind(rn);
-    const tint = capitals().has(rn) ? LOOK.capital : wk === 'red' ? LOOK.red : REM[rn] && REM[rn].mode ? LOOK[{ red: 'red', orange: 'orange', yellow: 'colony' }[colKind(rn)]] :
+    const tint = capitals().has(rn) ? LOOK.capital : wk === 'red' ? LOOK.red : REM[rn] && REM[rn].mode ? LOOK[{ red: 'red', orange: 'orange', green: 'reserved', yellow: 'colony' }[colKind(rn)]] :
       wk === 'orange' ? LOOK.orange : NB[rn] ? LOOK.capital : null;
     if (tint) { ctx.fillStyle = tint; ctx.fillRect(ox, oy, size, size); }
     ctx.strokeStyle = LOOK.roomLine; ctx.lineWidth = 1; ctx.strokeRect(ox + .5, oy + .5, size - 1, size - 1);
@@ -1008,7 +1025,7 @@ function paint() {
       const p = roomXY(rn); if (!p) continue;
       // Красная или оранжевая комната — рамка её цвета
       const k = watchKind(rn) || (REM[rn] && REM[rn].mode ? colKind(rn) : '');
-      ctx.strokeStyle = capitals().has(rn) ? '#5fd36f' : k === 'red' ? LOOK.enemy : k === 'orange' ? '#ffa04a' : LOOK.border;
+      ctx.strokeStyle = capitals().has(rn) ? '#4f8cff' : k === 'red' ? LOOK.enemy : k === 'orange' ? '#ffa04a' : k === 'green' ? '#5fd36f' : LOOK.border;
       const ox = (p[0] * 50 - view.x) * s, oy = (p[1] * 50 - view.y) * s, z = 50 * s;
       const edge = (dx, dy) => !group.has(roomName(p[0] + dx, p[1] + dy));
       ctx.beginPath();
@@ -1078,11 +1095,13 @@ function openRoomMenu(l, e) {
     $('nbGo').addEventListener('click', () => startPick(rn, +$('rmBase').value));
     bindWatch(rn);
   } else {
-    const p = REM[rn], c = colOf(rn), k = colKind(rn), ago = n => n + ' тиков назад';
+    const p = REM[rn], c = colOf(rn), k = colKind(rn);
     let info = '<p>Колония базы ' + p.base + ' · ' + colLevel(rn) + '</p>';
-    if (c && c.hostile && c.redT) info += '<p>Врага видели ' + ago(live.t - c.hostile.t) + ': ' + c.hostile.list.map(e => esc(e[2]) + ' (' + esc(e[3]) + ')').join(', ') + '.' +
+    if (c && c.hostile && c.redT) info += '<p>Врага видели ' + ago(live.t - c.hostile.t, c.hostile.at) + ': ' + c.hostile.list.map(e => esc(e[2]) + ' (' + esc(e[3]) + ')').join(', ') + '.' +
       (k === 'orange' && c.cour ? ' Курьеры работают уже ' + (live.t - c.cour) + ' тиков.' : '') + '</p>';
+    if (c && c.alert) info += '<p style="color:#ff8a7a">Враги в колонии: видели ' + ago(live.t - c.alert.t, c.alert.at) + ': ' + c.alert.list.map(e => esc(e[2]) + ' (' + esc(e[3]) + ')').join(', ') + '.</p>';
     const btn = [];
+    if (alertOn(rn)) btn.push('<button class="go" id="rmAck">Видел оповещение</button>');
     if (k === 'red' && c) btn.push('<button class="go" id="rmCour">Разрешить курьеров</button>');
     if (k === 'orange' && c) btn.push('<button class="go" id="rmDev">Развивать дальше</button>');
     // Туннели: по источникам с контейнером
@@ -1104,6 +1123,7 @@ function openRoomMenu(l, e) {
     menu.innerHTML = '<b>' + esc(rn) + '</b>' + info + watchSection(rn) + '<div class="bar" style="margin-top:10px;flex-wrap:wrap">' + btn.join('') + '</div><div class="status" id="rmSt"></div>';
     $('nbGo').addEventListener('click', () => startPick(rn, p.base));
     bindWatch(rn);
+    if ($('rmAck')) $('rmAck').addEventListener('click', () => { ACK[rn] = c.alert.start; store.set('colony.ack', ACK); menu.style.display = 'none'; draw(); renderStats(); });
     if ($('rmCour')) $('rmCour').addEventListener('click', () => { p.okCour = c.redT; applyRem(rn); });
     if ($('rmDev')) $('rmDev').addEventListener('click', () => { p.okDev = c.redT; applyRem(rn); });
     $('rmDrop').addEventListener('click', () => { delete REM[rn]; applyRem(rn); });
@@ -1124,7 +1144,7 @@ function watchPlans(rn) { return Object.keys(NB).filter(T => { const f = foundOf
 function watchSection(rn) {
   const w = live && live.watch && live.watch[rn], k = watchKind(rn); if (!k) return '';
   const T = watchPlans(rn);
-  let s = '<p>На пути новой базы (' + T.map(esc).join(', ') + ') видели врага ' + (live.t - w.hostile.t) + ' тиков назад: ' + w.hostile.list.map(e => esc(e[2]) + ' (' + esc(e[3]) + ')').join(', ') + '.</p>';
+  let s = '<p>На пути новой базы (' + T.map(esc).join(', ') + ') видели врага ' + ago(live.t - w.hostile.t, w.hostile.at) + ': ' + w.hostile.list.map(e => esc(e[2]) + ' (' + esc(e[3]) + ')').join(', ') + '.</p>';
   s += '<div class="bar" style="flex-wrap:wrap">' + (k === 'red' ? '<button class="go" id="wOk">Всё равно основать базу</button>' : '') + '<button id="wDrop">Снять слежку (отменить основание)</button></div>';
   return s;
 }
@@ -1202,10 +1222,10 @@ function showTip(e, pinned) {
   }
   const wt = live && live.watch && live.watch[rn];
   if (wt && wt.hostile && watchKind(rn)) for (const e of wt.hostile.list) if (e[0] === x && e[1] === y)
-    add([[['Здесь видели врага', 'b']], [['Хозяин: ', 'em'], [e[2]]], [['Тело: ', 'em'], [bodyText(e[3])]], [['Когда: ', 'em'], [(live.t - wt.hostile.t) + ' тиков назад']]]);
+    add([[['Здесь видели врага', 'b']], [['Хозяин: ', 'em'], [e[2]]], [['Тело: ', 'em'], [bodyText(e[3])]], [['Когда: ', 'em'], [ago(live.t - wt.hostile.t, wt.hostile.at)]]]);
   const cl = colOf(rn);
   if (cl && cl.hostile && cl.redT) for (const e of cl.hostile.list) if (e[0] === x && e[1] === y)
-    add([[['Здесь видели врага', 'b']], [['Хозяин: ', 'em'], [e[2]]], [['Тело: ', 'em'], [bodyText(e[3])]], [['Когда: ', 'em'], [(live.t - cl.hostile.t) + ' тиков назад']]]);
+    add([[['Здесь видели врага', 'b']], [['Хозяин: ', 'em'], [e[2]]], [['Тело: ', 'em'], [bodyText(e[3])]], [['Когда: ', 'em'], [ago(live.t - cl.hostile.t, cl.hostile.at)]]]);
   if (!lr) for (const o of far[rn] || []) if (o[0] === x && o[1] === y) {
     if (o[2] === 'source') add([[['Источник', 'b']], [['Обзора нет, энергию не видно', 'em']]]);
     else if (o[2] === 'mineral') add([[['Минерал ' + (o[3] || ''), 'b']]]);
@@ -1286,14 +1306,14 @@ function miniMap(b, here) {
   const bases = (live && live.stats && live.stats.bases) || [], other = new Map();
   for (const ob of bases) if (ob.num !== b.num) { other.set(ob.room, 'base'); for (const rn in REM) if (REM[rn].mode && REM[rn].base === ob.num) other.set(rn, 'col'); }
   const mine = new Set(Object.keys(REM).filter(rn => REM[rn].mode && REM[rn].base === b.num));
-  const onBase = here === b.room, dark = { red: '#6e2420', orange: '#7a4a1c', yellow: '#6b5a1a' };
+  const onBase = here === b.room, dark = { red: '#6e2420', orange: '#7a4a1c', yellow: '#6b5a1a', green: '#2a6634' };
   for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
     const rn = roomName(c0[0] + dx, c0[1] + dy);
     let fill = '#000';
-    if (rn === b.room) fill = onBase ? '#5fd36f' : '#2f7a3b';
+    if (rn === b.room) fill = onBase ? '#4f8cff' : '#24447a';
     else if (mine.has(rn)) fill = onBase ? (dark[watchKind(rn) === 'red' ? 'red' : colKind(rn)] || dark.yellow) : rn === here ? '#ffd23c' : '#3a3d40';
     else if (onBase && watchKind(rn) === 'red' && watchPlans(rn).some(T => NB[T].base === b.num)) fill = dark.red;
-    else if (other.get(rn) === 'base') fill = '#173d20';
+    else if (other.get(rn) === 'base') fill = '#152643';
     else if (other.get(rn) === 'col') fill = '#232527';
     const r = document.createElementNS(NS, 'rect');
     r.setAttribute('x', G + (dx + 2) * C); r.setAttribute('y', G + (dy + 2) * C);
@@ -1320,7 +1340,7 @@ function newBaseCard(T) {
     const w = live.watch[rn], d = el('div', 'colony');
     d.style.borderLeftColor = k === 'red' ? '#ff5a4a' : '#ffa04a';
     d.append(el('b', '', rn + (k === 'red' ? ' · враги, ждёт решения' : ' · враги, одобрено')));
-    d.append(el('div', 'warn', 'Видели ' + (live.t - w.hostile.t) + ' тиков назад: ' + w.hostile.list.map(e => e[2] + ' (' + bodyText(e[3]) + ')').join(', ')));
+    d.append(el('div', 'warn', 'Видели ' + ago(live.t - w.hostile.t, w.hostile.at) + ': ' + w.hostile.list.map(e => e[2] + ' (' + bodyText(e[3]) + ')').join(', ')));
     box.append(d);
   }
   return box;
@@ -1390,9 +1410,11 @@ function renderStats() {
       d.append(miniMap(b, c.room), el('b', '', c.room + ' · ' + colLevel(c.room)));
       const parts = Object.keys(c.roles).map(r => (ROLES_PL[r] || r) + ': ' + c.roles[r]);
       if (parts.length) d.append(el('div', 'sub', parts.join(' · ')));
-      if (c.seen !== null && c.redT) d.append(el('div', 'warn', 'Врага видели ' + c.seen + ' тиков назад' + (k === 'orange' && c.cour !== null ? ', курьеры работают уже ' + c.cour + ' тиков' : '')));
+      const ca = colOf(c.room);
+      if (ca && ca.alert) d.append(el('div', 'warn', (alertOn(c.room) ? '❗ ' : '') + 'Враги в колонии: видели ' + ago(live.t - ca.alert.t, ca.alert.at)));
+      if (c.seen !== null && c.redT) d.append(el('div', 'warn', 'Врага видели ' + ago(c.seen, c.seenAt) + (k === 'orange' && c.cour !== null ? ', курьеры работают уже ' + c.cour + ' тиков' : '')));
       if (c.src && c.src.length && c.src[0].length > 2) renderSources(c.src, d); else d.append(el('div', 'sub', 'Источники: ещё не разведаны'));
-      d.style.borderLeftColor = k === 'red' ? 'var(--enemy, #ff5a4a)' : k === 'orange' ? '#ffa04a' : '#ffd23c';
+      d.style.borderLeftColor = k === 'red' ? 'var(--enemy, #ff5a4a)' : k === 'orange' ? '#ffa04a' : k === 'green' ? '#5fd36f' : '#ffd23c';
       box.append(d);
     }
     bases.append(box);
