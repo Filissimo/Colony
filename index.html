@@ -1244,6 +1244,29 @@ function renderSources(list, box) {
     row.append(lab, bar); box.append(row);
   }
 }
+// Мини-карта системы базы: база зелёная, эта колония жёлтая, остальные серые, фон чёрный
+function miniMap(b, here) {
+  const rooms = [b.room, ...(b.colonies || []).map(c => c.room)], cells = [];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const rn of rooms) {
+    const p = roomXY(rn); if (!p) continue; cells.push([p, rn]);
+    x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]);
+  }
+  const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg');
+  if (!cells.length) return svg;
+  const w = x1 - x0 + 1, h = y1 - y0 + 1, H = 22, c = H / Math.max(h, 1);
+  svg.setAttribute('viewBox', '0 0 ' + (w * c + 2) + ' ' + (H + 2));
+  svg.setAttribute('width', w * c + 2); svg.setAttribute('height', H + 2);
+  svg.style.cssText = 'vertical-align:middle;margin-right:8px;background:#000;border-radius:3px';
+  for (const [p, rn] of cells) {
+    const r = document.createElementNS(NS, 'rect'), g = c > 6 ? 1 : 0.5;
+    r.setAttribute('x', 1 + (p[0] - x0) * c + g / 2); r.setAttribute('y', 1 + (p[1] - y0) * c + g / 2);
+    r.setAttribute('width', c - g); r.setAttribute('height', c - g);
+    r.setAttribute('fill', rn === here ? '#ffd23c' : rn === b.room ? '#5fd36f' : '#6b6f73');
+    svg.append(r);
+  }
+  return svg;
+}
 function renderStats() {
   const s = live && live.stats; if (!s) return;
   const tiles = $('tiles'); tiles.textContent = '';
@@ -1299,7 +1322,7 @@ function renderStats() {
     // Колонии базы
     for (const c of b.colonies || []) {
       const d = el('div', 'colony'), k = colKind(c.room);
-      d.append(el('b', '', c.room + ' · ' + colLevel(c.room)));
+      d.append(miniMap(b, c.room), el('b', '', c.room + ' · ' + colLevel(c.room)));
       const parts = Object.keys(c.roles).map(r => (ROLES_PL[r] || r) + ': ' + c.roles[r]);
       if (parts.length) d.append(el('div', 'sub', parts.join(' · ')));
       if (c.seen !== null && c.redT) d.append(el('div', 'warn', 'Врага видели ' + c.seen + ' тиков назад' + (k === 'orange' && c.cour !== null ? ', курьеры работают уже ' + c.cour + ' тиков' : '')));
