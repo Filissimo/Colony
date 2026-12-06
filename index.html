@@ -1265,7 +1265,9 @@ function miniMap(b, here) {
     const r = document.createElementNS(NS, 'rect'), g = c > 6 ? 1 : 0.5;
     r.setAttribute('x', 1 + (p[0] - x0) * c + g / 2); r.setAttribute('y', 1 + (p[1] - y0) * c + g / 2);
     r.setAttribute('width', c - g); r.setAttribute('height', c - g);
-    r.setAttribute('fill', rn === here ? '#ffd23c' : rn === b.room ? '#2f7a3b' : '#3a3d40');
+    // На карточке базы: база ярко-зелёная, колонии — тёмные в цвет своего состояния
+    const dark = { red: '#6e2420', orange: '#7a4a1c', yellow: '#6b5a1a' }, k = watchKind(rn) === 'red' ? 'red' : colKind(rn);
+    r.setAttribute('fill', here === b.room ? (rn === b.room ? '#5fd36f' : dark[k] || dark.yellow) : rn === here ? '#ffd23c' : rn === b.room ? '#2f7a3b' : '#3a3d40');
     svg.append(r);
   }
   return svg;
@@ -1281,7 +1283,8 @@ function renderStats() {
   const bases = $('bases'); bases.textContent = '';
   for (const b of s.bases) {
     const box = el('section', 'base');
-    box.append(el('h3', '', 'База ' + b.num + ' · ' + b.room), el('div', 'sub', 'Спавн: ' + b.spawns.join(', ')));
+    const hd = el('h3'); hd.append(miniMap(b, b.room), document.createTextNode('База ' + b.num + ' · ' + b.room));
+    box.append(hd, el('div', 'sub', 'Спавн: ' + b.spawns.join(', ')));
     box.append(meter('Контроллер, уровень ' + b.rcl, b.progress, b.progressTotal), meter('Энергия в спавне и экстеншенах', b.energy, b.energyCap));
     const facts = el('div', 'facts');
     const fact = (k, v) => { const d = el('div'); d.append(el('em', '', k + ': '), document.createTextNode(v)); facts.append(d); };
