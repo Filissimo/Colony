@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "56",
+ "major": "57",
  "fields": [
   {
    "g": "Рабочие",
@@ -2758,7 +2758,8 @@ function makeStats() {
       energy: room.energyAvailable, energyCap: room.energyCapacityAvailable,
       ext: ext, extMax: CONTROLLER_STRUCTURES[STRUCTURE_EXTENSION][c.level] || 0,
       sites: room.find(FIND_MY_CONSTRUCTION_SITES).length,
-      conts: roomContainers(room).all.length,
+      conts: roomContainers(room).all.length, contE: contEnergy(room),
+      storage: room.storage ? [room.storage.store[RESOURCE_ENERGY], room.storage.store.getCapacity()] : null,
       hNorm: Memory.rooms[rn] && Memory.rooms[rn].hSets ? Memory.rooms[rn].hSets + ' компл.' : 0,
       hSets: Memory.rooms[rn] && Memory.rooms[rn].hSets || 0, hSizes: hsz[rn] || {}, guards: gtot[rn] || 0,
       researchers: researchersFor(byRoom[rn].num),
@@ -2781,6 +2782,11 @@ function makeStats() {
   };
 }
 
+// Энергия всех контейнеров комнаты вместе: [есть, вмещают]
+function contEnergy(room) {
+  const all = roomContainers(room).all;
+  return [all.reduce((a, c) => a + c.store[RESOURCE_ENERGY], 0), all.reduce((a, c) => a + c.store.getCapacity(), 0)];
+}
 // Колонии базы для сводки: этап, крипы по ролям, источники
 function colonyStats(num) {
   return colonyList(num).map(rn => {
@@ -2790,7 +2796,7 @@ function colonyStats(num) {
       const m = Game.creeps[n].memory; if (m.troom === rn || m.remote === rn || (m.role === 'guard' && Game.creeps[n].room.name === rn)) roles[m.role] = (roles[m.role] || 0) + 1;
       if (m.role === 'lhauler' && m.troom === rn) { const k = Game.creeps[n].body.filter(p => p.type === CARRY).length; lsz[k] = (lsz[k] || 0) + 1; }
     }
-    return { room: rn, lSizes: lsz, lNorm: rm.hs || 0, st: rm.stage === undefined ? 0 : rm.stage, redT: rm.redT || 0,
+    return { room: rn, contE: room ? contEnergy(room) : null, lSizes: lsz, lNorm: rm.hs || 0, st: rm.stage === undefined ? 0 : rm.stage, redT: rm.redT || 0,
       seen: rm.hostile ? Game.time - rm.hostile.t : null, seenAt: rm.hostile && rm.hostile.at || 0, cour: rm.firstThief ? Game.time - rm.firstThief : null,
       roles: roles,
       // Источники — как у базы: [x, y, добыча в тик, потолок, упущено, простой, циклов]

@@ -1557,6 +1557,8 @@ function renderStats() {
     const ba = live.balert && live.balert[b.room];
     if (ba) box.append(el('div', 'warn', 'Враги на базе: видели ' + ago(live.t - ba.t, ba.at) + ': ' + ba.list.map(e => e[2] + ' (' + bodyText(e[3]) + ')').join(', ')));
     box.append(meter('Контроллер, уровень ' + b.rcl, b.progress, b.progressTotal), meter('Энергия в спавне и экстеншенах', b.energy, b.energyCap));
+    if (b.contE && b.contE[1]) box.append(meter('Энергия в контейнерах' + (b.conts ? ' (' + b.conts + ')' : ''), b.contE[0], b.contE[1]));
+    if (b.storage) box.append(meter('Энергия в хранилище', b.storage[0], b.storage[1]));
     const facts = el('div', 'facts');
     const fact = (k, v) => { const d = el('div'); d.append(el('em', '', k + ': '), document.createTextNode(v)); facts.append(d); };
     fact('Экстеншены', b.ext + ' из ' + b.extMax); fact('Стройплощадки', b.sites);
@@ -1593,6 +1595,7 @@ function renderStats() {
       const ca = colOf(c.room);
       if (ca && ca.alert) d.append(el('div', 'warn', (alertOn(c.room) ? '❗ ' : '') + 'Враги в колонии: видели ' + ago(live.t - ca.alert.t, ca.alert.at)));
       if (c.seen !== null && c.redT) d.append(el('div', 'warn', 'Врага видели ' + ago(c.seen, c.seenAt) + (k === 'orange' && c.cour !== null ? ', курьеры работают уже ' + c.cour + ' тиков' : '')));
+      if (c.contE && c.contE[1]) d.append(meter('Энергия в контейнерах', c.contE[0], c.contE[1]));
       if (c.src && c.src.length && c.src[0].length > 2) renderSources(c.src, d); else d.append(el('div', 'sub', 'Источники: ещё не разведаны'));
       d.style.borderLeftColor = k === 'red' ? 'var(--enemy, #ff5a4a)' : k === 'orange' ? '#ffa04a' : k === 'green' ? '#5fd36f' : '#ffd23c';
       box.append(d);
