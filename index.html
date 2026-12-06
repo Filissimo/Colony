@@ -1677,7 +1677,8 @@ function renderStats() {
   for (const b of s.bases) {
     if ('b' + b.num !== cur) continue;
     // Внутри кластера — своя вкладка у каждой комнаты: хаб, потом узлы
-    const rtabs = [['h', (alertOn(b.room) ? '❗ ' : '') + 'Хаб · ' + b.room]].concat((b.colonies || []).map(c => [c.room, (alertOn(c.room) ? '❗ ' : '') + 'Узел ' + b.num + '.' + colNum(c.room) + ' · ' + c.room]));
+    const lvl = rn => { const c = colOf(rn); return c && typeof c.st === 'number' ? c.st : 0; };
+    const rtabs = [['h', (alertOn(b.room) ? '❗ ' : '') + 'Хаб · ур. ' + (b.rcl || 0)]].concat((b.colonies || []).map(c => [c.room, (alertOn(c.room) ? '❗ ' : '') + 'Узел ' + b.num + '.' + colNum(c.room) + ' · ур. ' + lvl(c.room)]));
     const rt = store.get('colony.roomTab', {});
     let rc = rt[b.num]; if (!rtabs.some(t => t[0] === rc)) rc = 'h';
     const rbar = el('div', 'subtabs'); rbar.setAttribute('role', 'tablist');
