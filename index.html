@@ -1265,7 +1265,7 @@ function miniMap(b, here) {
     const r = document.createElementNS(NS, 'rect'), g = c > 6 ? 1 : 0.5;
     r.setAttribute('x', 1 + (p[0] - x0) * c + g / 2); r.setAttribute('y', 1 + (p[1] - y0) * c + g / 2);
     r.setAttribute('width', c - g); r.setAttribute('height', c - g);
-    r.setAttribute('fill', rn === here ? '#ffd23c' : rn === b.room ? '#5fd36f' : '#6b6f73');
+    r.setAttribute('fill', rn === here ? '#ffd23c' : rn === b.room ? '#2f7a3b' : '#3a3d40');
     svg.append(r);
   }
   return svg;
