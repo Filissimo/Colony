@@ -119,6 +119,14 @@
   .mbar{height:10px;background:#101213;border-radius:6px;overflow:hidden;margin-top:4px}
   .mbar i{display:block;height:100%;background:var(--energy)}
   .mbar.thin{height:4px;border-radius:2px;margin-top:3px}
+  .mbar.ctl{height:4px;border-radius:2px;margin-top:3px}.mbar.ctl i{background:#f2f2ee}
+  .mbar.ext i{background:#5fd36f}
+  .mbar.cont,.mbar.stor{position:relative;height:auto;min-height:30px;border-radius:8px;margin-top:0}
+  .mbar.cont i,.mbar.stor i{position:absolute;left:0;top:0;bottom:0;height:auto}
+  .mbar.cont i{background:#c9a447}
+  .mbar.stor{overflow:visible;box-shadow:0 0 10px rgba(255,214,80,.35)}
+  .mbar.stor i{background:#ffd84d;border-radius:8px;box-shadow:0 0 12px rgba(255,220,90,.8),0 0 24px rgba(255,200,60,.45)}
+  .meter .lab.in{position:relative;z-index:1;padding:6px 10px;color:#fff;text-shadow:0 0 3px #000,0 1px 2px #000}
   .facts{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px}
   .colony{border-left:3px solid #ffd23c;padding:4px 0 4px 10px;margin-top:10px}.colony .sub{color:var(--mute);font-size:14px;margin:2px 0 0}.colony .warn{color:#ffa04a;font-size:14px}
   .base > .warn{color:#ff8a7a;font-size:14px;margin:6px 0}
@@ -1534,10 +1542,12 @@ function srcStatRows(a) {
 
 // ---------- Сводка ----------
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
-function meter(label, a, b) {
+// kind: 'ctl' — тонкая белая, 'ext' — зелёная, 'cont' и 'stor' — толстые, текст внутри (хранилище ярче, со свечением)
+function meter(label, a, b, kind) {
   const m = el('div', 'meter'), lab = el('div', 'lab'); lab.append(el('span', '', label), el('span', '', a + ' / ' + b));
-  const bar = el('div', 'mbar'), fill = el('i'); fill.style.width = (b ? Math.min(100, a / b * 100) : 0) + '%'; bar.append(fill);
-  m.append(lab, bar); return m;
+  const bar = el('div', 'mbar' + (kind ? ' ' + kind : '')), fill = el('i'); fill.style.width = (b ? Math.min(100, a / b * 100) : 0) + '%'; bar.append(fill);
+  if (kind === 'cont' || kind === 'stor') { lab.className = 'lab in'; bar.append(lab); m.append(bar); } else m.append(lab, bar);
+  return m;
 }
 // Источники: добыча за цикл и полоска — одинаково у базы и у колоний
 function renderSources(list, box) {
@@ -1683,9 +1693,9 @@ function renderStats() {
     box.append(hd, el('div', 'sub', 'Спавн: ' + b.spawns.join(', ')));
     const ba = live.balert && live.balert[b.room];
     if (ba) box.append(el('div', 'warn', 'Враги в хабе: видели ' + ago(live.t - ba.t, ba.at) + ': ' + ba.list.map(e => e[2] + ' (' + bodyText(e[3]) + ')').join(', ')));
-    box.append(meter('Контроллер, уровень ' + b.rcl, b.progress, b.progressTotal), meter('Энергия в спавне и экстеншенах', b.energy, b.energyCap));
-    if (b.contE && b.contE[1]) box.append(meter('Энергия в контейнерах' + (b.conts ? ' (' + b.conts + ')' : ''), b.contE[0], b.contE[1]));
-    if (b.storage) box.append(meter('Энергия в хранилище', b.storage[0], b.storage[1]));
+    box.append(meter('Контроллер, уровень ' + b.rcl, b.progress, b.progressTotal, 'ctl'), meter('Энергия в спавне и экстеншенах', b.energy, b.energyCap, 'ext'));
+    if (b.contE && b.contE[1]) box.append(meter('Энергия в контейнерах' + (b.conts ? ' (' + b.conts + ')' : ''), b.contE[0], b.contE[1], 'cont'));
+    if (b.storage) box.append(meter('Энергия в хранилище', b.storage[0], b.storage[1], 'stor'));
     const facts = el('div', 'facts');
     const fact = (k, v) => { const d = el('div'); d.append(el('em', '', k + ': '), document.createTextNode(v)); facts.append(d); };
     fact('Экстеншены', b.ext + ' из ' + b.extMax); fact('Стройплощадки', b.sites);
@@ -1724,7 +1734,7 @@ function renderStats() {
       const ca = colOf(c.room);
       if (ca && ca.alert) d.append(el('div', 'warn', (alertOn(c.room) ? '❗ ' : '') + 'Враги в узле: видели ' + ago(live.t - ca.alert.t, ca.alert.at)));
       if (c.seen !== null && c.redT) d.append(el('div', 'warn', 'Врага видели ' + ago(c.seen, c.seenAt) + (k === 'orange' && c.cour !== null ? ', курьеры работают уже ' + c.cour + ' тиков' : '')));
-      if (c.contE && c.contE[1]) d.append(meter('Энергия в контейнерах', c.contE[0], c.contE[1]));
+      if (c.contE && c.contE[1]) d.append(meter('Энергия в контейнерах', c.contE[0], c.contE[1], 'cont'));
       if (c.src && c.src.length && c.src[0].length > 2) renderSources(c.src, d); else d.append(el('div', 'sub', 'Источники: ещё не разведаны'));
       d.style.borderLeftColor = k === 'red' ? 'var(--enemy, #ff5a4a)' : k === 'orange' ? '#ffa04a' : k === 'green' ? '#5fd36f' : '#ffd23c';
       box.append(d);
