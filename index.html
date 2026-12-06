@@ -1131,7 +1131,12 @@ function openRoomMenu(l, e) {
     }
     info += tun;
     btn.push('<button id="nbGo">Основать базу</button>', '<button id="rmDrop">Забросить колонию</button>', '<button id="rmClose">Закрыть</button>');
-    menu.innerHTML = '<b>' + esc(rn) + '</b>' + info + watchSection(rn) + '<div class="bar" style="margin-top:10px;flex-wrap:wrap">' + btn.join('') + '</div><div class="status" id="rmSt"></div>';
+    // Перевести колонию к другой базе
+    const move = bases.length > 1 ? '<label class="rmL">База колонии</label><div class="bar" style="flex-wrap:wrap"><select id="rmBase">' +
+      bases.map(x => '<option value="' + x.num + '"' + (x.num === p.base ? ' selected' : '') + '>База ' + x.num + ' · ' + esc(x.room) + '</option>').join('') +
+      '</select><button id="rmMove">Перевести к этой базе</button></div>' : '';
+    menu.innerHTML = '<b>' + esc(rn) + '</b>' + info + watchSection(rn) + move + '<div class="bar" style="margin-top:10px;flex-wrap:wrap">' + btn.join('') + '</div><div class="status" id="rmSt"></div>';
+    if ($('rmMove')) $('rmMove').addEventListener('click', () => { const nb = +$('rmBase').value; if (nb === p.base) return; p.base = nb; applyRem(rn); });
     $('nbGo').addEventListener('click', () => startPick(rn, p.base));
     bindWatch(rn);
     if ($('rmAck')) $('rmAck').addEventListener('click', () => { ACK[rn] = c.alert.start; store.set('colony.ack', ACK); menu.style.display = 'none'; draw(); renderStats(); });
