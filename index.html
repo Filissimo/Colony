@@ -990,9 +990,12 @@ function paint() {
   }
   // Граница каждой базы с её колониями — жёлтая линия по внешнему краю
   for (const group of baseGroups()) {
-    ctx.strokeStyle = LOOK.border; ctx.lineWidth = 2;
+    ctx.lineWidth = 2;
     for (const rn of group) {
       const p = roomXY(rn); if (!p) continue;
+      // Красная или оранжевая комната — рамка её цвета
+      const k = watchKind(rn) || (REM[rn] && REM[rn].mode ? colKind(rn) : '');
+      ctx.strokeStyle = k === 'red' ? LOOK.enemy : k === 'orange' ? '#ffa04a' : LOOK.border;
       const ox = (p[0] * 50 - view.x) * s, oy = (p[1] * 50 - view.y) * s, z = 50 * s;
       const edge = (dx, dy) => !group.has(roomName(p[0] + dx, p[1] + dy));
       ctx.beginPath();
