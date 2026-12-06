@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "60",
+ "major": "61",
  "fields": [
   {
    "g": "Рабочие",
@@ -170,6 +170,15 @@
    "h": "Хватит одного такого контейнера — но только если самый пустой контейнер заполнен меньше порога ниже.",
    "d": 90,
    "min": 1,
+   "max": 100
+  },
+  {
+   "g": "Хранилище",
+   "id": "storagePct",
+   "l": "Носильщик везёт в хранилище, когда самый пустой контейнер полон на, %",
+   "h": "После заправки спавна и экстеншенов. Ниже порога — везёт в самый пустой контейнер.",
+   "d": 70,
+   "min": 0,
    "max": 100
   },
   {
@@ -492,7 +501,7 @@
   },
   {
    "t": "Два контейнера: носильщики",
-   "h": "<ul><li>Появляются, когда в комнате любые 2 контейнера. Тело — комплекты CARRY+MOVE по 100 энергии.</li><li><b>Норма считается в комплектах</b>, у каждой базы своя, начинается с {haulerNormMin}.</li><li><b>Спавн:</b> если до нормы не хватает меньше {haulerMinSets} комплектов — ждёт. Иначе делит недостающее поровну на носильщиков от {haulerMinSets} до {haulerMaxSets} комплектов (не хватает 7 — 4 и 3; 11 — 4, 4 и 3).</li><li><b>Работа:</b> берут энергию из самого полного контейнера, везут сначала в спавн и экстеншены, потом в самый пустой контейнер. Если носильщик везёт в контейнер, а спавн или экстеншены опустели, — разворачивается к ним. Каждый записывает, сколько везёт или заберёт, и остальные это учитывают.</li><li><b>Заправка</b> (спавн и экстеншены): носильщик бронирует цепочку ближайших пустых на всю энергию, что везёт, — другие туда не едут. Рабочие, когда заправляют, — так же.</li><li><b>Попутно рабочим:</b> носильщик, везущий в контейнер, по пути отдаёт энергию рабочему, рядом с которым проезжает (кому больше влезет), — сколько тому влезет. Кто везёт в спавн или экстеншены — не отдаёт. Рабочим без дела и с полным запасом не отдаёт.</li><li><b>Рост нормы +1 комплект:</b> хоть один контейнер у источника полнее {haulerUpPct}% и при этом самый пустой контейнер меньше {haulerEmptyPct}% — значит, довозить не успевают. Только когда до нормы уже доспавнили, и не раньше чем через {haulerUpWait} тиков после выхода нового носильщика. Отсчёт на уменьшение при этом сбрасывается.</li><li><b>Уменьшение −1 комплект:</b> все контейнеры у источников ниже {haulerDownPct}% — идёт отсчёт, через {haulerDownTicks} тиков норма уменьшается (не ниже {haulerNormMin}). В остальных случаях — зона покоя: отсчёт на паузе. Лишних никто не убивает: просто замена придёт меньше или не придёт.</li><li><b>Простой:</b> каждый носильщик, стоящий с ❓, добавляет 1 тик к отсчёту на уменьшение — тоже и у курьеров, и у дальнобойщиков.</li><li><b>Не ниже «есть минус {normDownGap}»:</b> норма может опуститься ниже того, что есть сейчас, не больше чем на {normDownGap}. Дальше — ждём, пока кто-то умрёт, и отсчёт начинается заново. Так же у курьеров и дальнобойщиков.</li><li>Носильщик вернул энергию в тот же контейнер, откуда взял, — отсчёт на уменьшение продвигается на {samePenalty} тиков.</li><li><b>Рабочие при носильщиках</b> считаются в комплектах WORK+CARRY+MOVE: есть стройка (дома или в дальних комнатах базы) — {workBuildSets}, только ремонт — {workRepairSets}, иначе новых нет. Размер рабочего — от {workerMinSets} до {workerMaxSets} комплектов. Они строят, чинят, а без дела улучшают контроллер. Если не осталось ни одного носильщика, рабочие снова наполняют спавн и экстеншены.</li></ul>"
+   "h": "<ul><li>Появляются, когда в комнате любые 2 контейнера. Тело — комплекты CARRY+MOVE по 100 энергии.</li><li><b>Норма считается в комплектах</b>, у каждой базы своя, начинается с {haulerNormMin}.</li><li><b>Спавн:</b> если до нормы не хватает меньше {haulerMinSets} комплектов — ждёт. Иначе делит недостающее поровну на носильщиков от {haulerMinSets} до {haulerMaxSets} комплектов (не хватает 7 — 4 и 3; 11 — 4, 4 и 3).</li><li><b>Работа:</b> берут энергию из самого полного контейнера, везут сначала в спавн и экстеншены, потом в самый пустой контейнер. Если носильщик везёт в контейнер, а спавн или экстеншены опустели, — разворачивается к ним. Каждый записывает, сколько везёт или заберёт, и остальные это учитывают.</li><li><b>Заправка</b> (спавн и экстеншены): носильщик бронирует цепочку ближайших пустых на всю энергию, что везёт, — другие туда не едут. Рабочие, когда заправляют, — так же.</li><li><b>Хранилище:</b> если самый пустой контейнер полон на {storagePct}% и больше (или места в контейнерах нет), носильщик после заправки везёт в хранилище. Если ни в одном контейнере не хватит, чтобы заполниться, — берёт из хранилища и везёт как обычно; взятое из хранилища обратно туда не везёт.</li><li><b>Попутно рабочим:</b> носильщик, везущий в контейнер, по пути отдаёт энергию рабочему, рядом с которым проезжает (кому больше влезет), — сколько тому влезет. Кто везёт в спавн или экстеншены — не отдаёт. Рабочим без дела и с полным запасом не отдаёт.</li><li><b>Рост нормы +1 комплект:</b> хоть один контейнер у источника полнее {haulerUpPct}% и при этом самый пустой контейнер меньше {haulerEmptyPct}% — значит, довозить не успевают. Только когда до нормы уже доспавнили, и не раньше чем через {haulerUpWait} тиков после выхода нового носильщика. Отсчёт на уменьшение при этом сбрасывается.</li><li><b>Уменьшение −1 комплект:</b> все контейнеры у источников ниже {haulerDownPct}% — идёт отсчёт, через {haulerDownTicks} тиков норма уменьшается (не ниже {haulerNormMin}). В остальных случаях — зона покоя: отсчёт на паузе. Лишних никто не убивает: просто замена придёт меньше или не придёт.</li><li><b>Простой:</b> каждый носильщик, стоящий с ❓, добавляет 1 тик к отсчёту на уменьшение — тоже и у курьеров, и у дальнобойщиков.</li><li><b>Не ниже «есть минус {normDownGap}»:</b> норма может опуститься ниже того, что есть сейчас, не больше чем на {normDownGap}. Дальше — ждём, пока кто-то умрёт, и отсчёт начинается заново. Так же у курьеров и дальнобойщиков.</li><li>Носильщик вернул энергию в тот же контейнер, откуда взял, — отсчёт на уменьшение продвигается на {samePenalty} тиков.</li><li><b>Рабочие при носильщиках</b> считаются в комплектах WORK+CARRY+MOVE: есть стройка (дома или в дальних комнатах базы) — {workBuildSets}, только ремонт — {workRepairSets}, иначе новых нет. Размер рабочего — от {workerMinSets} до {workerMaxSets} комплектов. Они строят, чинят, а без дела улучшают контроллер. Энергию берут из ближайшего контейнера, где хватит заполниться, или у источника без шахтёров; если ни того ни другого — из хранилища. Если не осталось ни одного носильщика, рабочие снова наполняют спавн и экстеншены.</li></ul>"
   },
   {
    "t": "Исследователи",
@@ -517,6 +526,10 @@
   {
    "t": "Статистика источников",
    "h": "<ul><li><b>Цикл</b> — от одного восстановления источника до следующего (обычно 300 тиков после начала копки, плюс время, пока полный источник никто не трогал).</li><li><b>Добыча в тик</b> = выкопано за цикл ÷ длина цикла. <b>Потолок</b> — запас источника ÷ 300: в своей или забронированной комнате 3000 ÷ 300 = 10, в нейтральной 1500 ÷ 300 = 5.</li><li><b>Упущено</b> — сколько энергии оставалось, когда источник восстановился. <b>Простой</b> — сколько тиков источник стоял пустым.</li><li>Всё — среднее за последние 10 циклов (пока их меньше — за те, что есть). Засчитываются только циклы, которые код видел целиком: в комнате без обзора они пропадают.</li><li>Смотри в подсказке источника на карте и в «Сводке» у каждой базы.</li><li><b>Стрелка</b> рядом с добычей в «Сводке»: как изменилась средняя после последнего цикла. Зелёная ▲ — выросла, красная ▼ — упала (рядом — какой была); серое «=» — не изменилась.</li></ul>"
+  },
+  {
+   "t": "Постройки с карты",
+   "h": "<ul><li>В меню базы на карте — «Построить» и список построек (пока хранилище). Выбираешь и нажимаешь клетку в комнате базы.</li><li>Пока не отправлено в игру — рисуется пунктиром; нажми на неё — «Переставить» или «Удалить». Нажатие мимо меню закрывает его, а мимо комнаты — отменяет перестановку.</li><li>В игре стройку ставят, когда уровень контроллера позволяет (хранилище — с 4 уровня). Дорогу на этой клетке убирают; экстеншены, контейнеры и дороги на эту клетку не ставят. Строят рабочие, как любую стройку.</li><li>Отправленную, но ещё не построенную можно переставить: недостроенная стройка на старом месте убирается (часть вложенного падает на землю).</li></ul>"
   },
   {
    "t": "Очередь спавна",
@@ -736,7 +749,7 @@ function numberSpawns() {
 }
 
 function runBase(room, spawns, b, ri) {
-  if (Game.time % 10 === 0) placeBuildings(room, spawns[0]);
+  if (Game.time % 10 === 0) { placePlanned(room); placeBuildings(room, spawns[0]); }
   const cc = roomContainers(room);
   const mem = Memory.rooms[room.name] || (Memory.rooms[room.name] = {});
   const haulerStage = cc.all.length >= 2;
@@ -1309,7 +1322,10 @@ function pickEnergy(c, cc, b, srcLoad, res) {
   const goals = [];
   for (const x of cc.all) if (x.store[RESOURCE_ENERGY] - (res.take[x.id] || 0) >= need) goals.push({ pos: x.pos, range: 1, o: x, k: 'c' });
   for (const s of cc.sources) if (s.energy > 0 && sourceOpen(cc, s, b, srcLoad)) goals.push({ pos: s.pos, range: 1, o: s, k: 's' });
-  if (!goals.length) return null;
+  if (!goals.length) { // ни в одном контейнере не заполниться и источника нет — из хранилища
+    const st = c.room.storage && c.room.storage.my ? c.room.storage : null;
+    return st && st.store[RESOURCE_ENERGY] - (res.take[st.id] || 0) > 0 ? { pos: st.pos, range: 1, o: st, k: 'c' } : null;
+  }
   if (goals.length === 1) return goals[0];
   const r = PathFinder.search(c.pos, goals.map(g => ({ pos: g.pos, range: 1 })), pathOpts());
   const end = r.path.length && r.path[r.path.length - 1] ? r.path[r.path.length - 1] : null;
@@ -1499,6 +1515,9 @@ function runHauler(c, res) {
         const left = x.store[RESOURCE_ENERGY] - (res.take[x.id] || 0);
         if (left > bestLeft) { best = x; bestLeft = left; }
       }
+      // Ни в одном контейнере не хватит, чтобы заполниться, — берём из хранилища
+      const st = home.storage && home.storage.my ? home.storage : null;
+      if (st && bestLeft < c.store.getFreeCapacity() && st.store[RESOURCE_ENERGY] - (res.take[st.id] || 0) > 0) { best = st; bestLeft = st.store[RESOURCE_ENERGY] - (res.take[st.id] || 0); }
       if (best) {
         const a = Math.min(c.store.getFreeCapacity(), bestLeft);
         m.take = { id: best.id, a: a };
@@ -1520,7 +1539,7 @@ function runHauler(c, res) {
   let g = m.give ? Game.getObjectById(m.give.id) : null;
   if (g && g.store.getFreeCapacity(RESOURCE_ENERGY) === 0) { g = null; dropGive(res, m); }
   // Везёт в контейнер, а спавн или экстеншены опустели — разворачиваемся к ним
-  if (g && g.structureType === STRUCTURE_CONTAINER && c.room.energyAvailable < c.room.energyCapacityAvailable) {
+  if (g && (g.structureType === STRUCTURE_CONTAINER || g.structureType === STRUCTURE_STORAGE) && c.room.energyAvailable < c.room.energyCapacityAvailable) {
     const needy = c.room.find(FIND_MY_STRUCTURES, { filter: s =>
       (s.structureType === STRUCTURE_SPAWN || s.structureType === STRUCTURE_EXTENSION) &&
       s.store.getFreeCapacity(RESOURCE_ENERGY) - (res.give[s.id] || 0) > 0 }).length;
@@ -1540,6 +1559,9 @@ function runHauler(c, res) {
         const have = x.store[RESOURCE_ENERGY] + (res.give[x.id] || 0);
         if (have < bestHave) { best = x; bestHave = have; }
       }
+      // Самый пустой контейнер полон на {storagePct}% и больше (или места нет) — везём в хранилище; взятое из хранилища туда не возвращаем
+      const st = home.storage && home.storage.my ? home.storage : null;
+      if (st && m.from !== st.id && room2(st) > 0 && (!best || bestHave >= best.store.getCapacity(RESOURCE_ENERGY) * CFG.storagePct / 100)) best = st;
       g = best;
       if (g) {
         const a = Math.min(energy, room2(g));
@@ -1550,7 +1572,7 @@ function runHauler(c, res) {
   }
   if (!g) { say(c, 'idle'); return; }
   const r = c.transfer(g, RESOURCE_ENERGY);
-  const isCont = g.structureType === STRUCTURE_CONTAINER;
+  const isCont = g.structureType === STRUCTURE_CONTAINER || g.structureType === STRUCTURE_STORAGE;
   if (r === OK) {
     m.wk = true;
     m.give = (!isCont && m.chain && m.chain.length) ? m.chain.shift() : null; // заправка по цепочке
@@ -1578,6 +1600,36 @@ function runHauler(c, res) {
 
 // ---------- Большие постройки: по одной и только когда в комнате нет стройки ----------
 
+// ---------- Постройки, заданные на сайте: CFG.builds = { комната: [{ t: 'storage', x, y }] } ----------
+const BUILD_TYPES = { storage: STRUCTURE_STORAGE };
+function plannedBuilds(rn) { return plansOk() ? ((CFG.builds || {})[rn] || []).filter(b => BUILD_TYPES[b.t]) : []; }
+function plannedAt(rn, x, y) { return plannedBuilds(rn).some(b => b.x === x && b.y === y); }
+// Ставит стройку, когда уровень контроллера позволяет; отчёт — в Memory.rooms[rn].bld для сайта
+function placePlanned(room) {
+  const list = plannedBuilds(room.name), mem = Memory.rooms[room.name] || (Memory.rooms[room.name] = {});
+  if (!list.length) { delete mem.bld; return; }
+  const lvl = room.controller ? room.controller.level : 0, out = [];
+  for (const b of list) {
+    const type = BUILD_TYPES[b.t], at = (k) => room.lookForAt(k, b.x, b.y);
+    const row = { t: b.t, x: b.x, y: b.y };
+    if (at(LOOK_STRUCTURES).some(s => s.structureType === type)) { row.st = 'done'; out.push(row); continue; }
+    if (at(LOOK_CONSTRUCTION_SITES).some(s => s.structureType === type)) { row.st = 'site'; out.push(row); continue; }
+    // Переставили: недостроенную стройку этого типа не на плановой клетке убираем
+    for (const cs of room.find(FIND_MY_CONSTRUCTION_SITES, { filter: s => s.structureType === type && !list.some(q => q.t === b.t && q.x === s.pos.x && q.y === s.pos.y) })) cs.remove();
+    const have = room.find(FIND_STRUCTURES, { filter: s => s.structureType === type }).length + room.find(FIND_MY_CONSTRUCTION_SITES, { filter: s => s.structureType === type }).length;
+    const max = (CONTROLLER_STRUCTURES[type] || {})[lvl] || 0;
+    if (have >= max) { row.st = 'wait'; row.need = Object.keys(CONTROLLER_STRUCTURES[type] || {}).map(Number).find(l => CONTROLLER_STRUCTURES[type][l] > have) || 0; out.push(row); continue; }
+    // Дорогу на клетке убираем (своя комната), стройку дороги — тоже
+    const roads = at(LOOK_STRUCTURES).filter(s => s.structureType === STRUCTURE_ROAD);
+    at(LOOK_CONSTRUCTION_SITES).filter(s => s.structureType === STRUCTURE_ROAD).forEach(s => s.remove());
+    if (roads.length) { roads.forEach(s => s.destroy()); row.st = 'clear'; out.push(row); continue; } // поставим в следующий раз
+    const r = room.createConstructionSite(b.x, b.y, type);
+    row.st = r === OK ? 'site' : 'err'; if (r !== OK) row.err = r;
+    out.push(row);
+  }
+  mem.bld = out;
+}
+
 function placeBuildings(room, spawn) {
   const ctrl = room.controller;
   if (!ctrl || !ctrl.my) return;
@@ -1591,7 +1643,7 @@ function placeContainer(room, spawn, ctrl) {
   if (cc.all.length >= (CONTROLLER_STRUCTURES[STRUCTURE_CONTAINER][ctrl.level] || 0)) return;
   const terrain = room.getTerrain();
   const ok = (x, y) => x >= 1 && y >= 1 && x <= 48 && y <= 48 && !(terrain.get(x, y) & TERRAIN_MASK_WALL);
-  const freeTile = (x, y) => ok(x, y) && !room.lookForAt(LOOK_STRUCTURES, x, y).some(s => s.structureType !== STRUCTURE_ROAD);
+  const freeTile = (x, y) => ok(x, y) && !plannedAt(room.name, x, y) && !room.lookForAt(LOOK_STRUCTURES, x, y).some(s => s.structureType !== STRUCTURE_ROAD);
   const opts = pathOpts();
 
   // 1. У источников: через клетку, где больше мест для шахтёров (хватит нужного числа), ближе к спавну по пути
@@ -1667,7 +1719,7 @@ function placeExtension(room, spawn, ctrl) {
         if (taken.has(i) || (terrain.get(x, y) & TERRAIN_MASK_WALL)) continue;
         // ставим только по диагонали к уже стоящему экстеншену или спавну
         if (!(taken.has(i - 51) || taken.has(i - 49) || taken.has(i + 49) || taken.has(i + 51))) continue;
-        if (keepClear.some(p => p.getRangeTo(x, y) <= 1)) continue;
+        if (keepClear.some(p => p.getRangeTo(x, y) <= 1) || plannedAt(room.name, x, y)) continue;
         const st = room.lookForAt(LOOK_STRUCTURES, x, y);
         if (st.length) {
           for (const s of st) if (s.structureType === STRUCTURE_ROAD) s.destroy();
@@ -1753,7 +1805,7 @@ function tryRoad(room, x, y, heat, i) {
   if (room.getTerrain().get(x, y) & TERRAIN_MASK_WALL) { delete heat[i]; return; }
   const st = room.lookForAt(LOOK_STRUCTURES, x, y);
   if (st.some(s => s.structureType === STRUCTURE_ROAD)) return; // дорога уже есть — продолжаем считать, ходят ли по ней
-  if (st.length) { delete heat[i]; return; }
+  if (st.length || plannedAt(room.name, x, y)) { delete heat[i]; return; }
   if (room.lookForAt(LOOK_CONSTRUCTION_SITES, x, y).length) return;
   if (room.lookForAt(LOOK_FLAGS, x, y).some(f => f.name.startsWith('ban'))) { delete heat[i]; return; }
   if (room.find(FIND_MY_CONSTRUCTION_SITES).length >= CFG.maxSites) return; // лимит на комнату
@@ -2779,6 +2831,7 @@ function makeStats() {
       sites: room.find(FIND_MY_CONSTRUCTION_SITES).length,
       conts: roomContainers(room).all.length, contE: contEnergy(room),
       storage: room.storage ? [room.storage.store[RESOURCE_ENERGY], room.storage.store.getCapacity()] : null,
+      bld: (Memory.rooms[rn] && Memory.rooms[rn].bld) || [],
       hNorm: Memory.rooms[rn] && Memory.rooms[rn].hSets ? Memory.rooms[rn].hSets + ' компл.' : 0,
       hSets: Memory.rooms[rn] && Memory.rooms[rn].hSets || 0, hSizes: hsz[rn] || {}, guards: gtot[rn] || 0,
       researchers: researchersFor(byRoom[rn].num),

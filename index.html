@@ -370,7 +370,7 @@ function checkEpoch() {
   if (EPOCH === null && !e) { EPOCH = 0; store.set('colony.epoch', 0); return; }
   EPOCH = e; store.set('colony.epoch', e);
   if (!e) return;
-  REM = {}; NB = {}; RES = {}; ACK = {}; GBB = {}; GA = {}; saveGuards();
+  REM = {}; NB = {}; RES = {}; ACK = {}; GBB = {}; GA = {}; BLD = {}; saveGuards(); saveBld();
   store.set('colony.remotes', REM); store.set('colony.newBases', NB); store.set('colony.resByBase', RES); store.set('colony.ack', ACK);
   fitted = false;
   build(); renderResCtl(); showAge();
@@ -382,6 +382,7 @@ function takeGame() {
   for (const f of F) if (f.id in g) S[f.id] = g[f.id];
   if (g.epoch !== undefined) { EPOCH = g.epoch; store.set('colony.epoch', EPOCH); }
   GBB = JSON.parse(JSON.stringify(g.guardsByBase || {})); GA = JSON.parse(JSON.stringify(g.guardAt || {})); saveGuards();
+  BLD = JSON.parse(JSON.stringify(g.builds || {})); saveBld();
   REM = JSON.parse(JSON.stringify(g.remotes || {})); RES = JSON.parse(JSON.stringify(g.researchersByBase || {})); NB = JSON.parse(JSON.stringify(g.newBases || {}));
   save(); store.set('colony.remotes', REM); store.set('colony.resByBase', RES); store.set('colony.newBases', NB);
   store.set('colony.rev', { major: VER, minor: +gMin, cfg: JSON.stringify(cfgFull()) });
@@ -397,10 +398,14 @@ let RES = store.get('colony.resByBase', {});
 let NB = store.get('colony.newBases', {});
 // Охранники: число по базам { номер: n } и комната дежурства, когда везде безопасно { номер: комната }
 let GBB = store.get('colony.guardsByBase', {}), GA = store.get('colony.guardAt', {});
+// Постройки с карты: { комната: [{ t: 'storage', x, y }] }
+let BLD = store.get('colony.builds', {});
+const BUILD_KINDS = { storage: { name: 'Хранилище', lvl: 4, one: true } };
+const saveBld = () => store.set('colony.builds', BLD);
 const saveGuards = () => { store.set('colony.guardsByBase', GBB); store.set('colony.guardAt', GA); }; // своё число исследователей у каждой базы
 // Эпоха — номер тика последнего респавна; планы колоний и баз в игре действуют только с той же эпохой
 let EPOCH = store.get('colony.epoch', null);
-const cfgFull = () => Object.assign({}, S, { remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA }, EPOCH ? { epoch: EPOCH } : {});
+const cfgFull = () => Object.assign({}, S, { remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA, builds: BLD }, EPOCH ? { epoch: EPOCH } : {});
 function pendingVer() {
   const r = rev(), cur = JSON.stringify(cfgFull());
   return VER + '.' + (r.cfg !== null && r.cfg !== cur ? r.minor + 1 : r.minor);
@@ -416,7 +421,7 @@ function build() {
   $('verNow').textContent = v;
   if (!TPL) return;
   $('code').value = TPL.split('/*VER*/').join(v).replace('/*CFG*/', JSON.stringify(cfgFull(), null, 2));
-  $('cfg').value = JSON.stringify({ app: 'screeps-colony', ver: VER, settings: S, remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA }, null, 1);
+  $('cfg').value = JSON.stringify({ app: 'screeps-colony', ver: VER, settings: S, remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA, builds: BLD }, null, 1);
   renderRules();
 }
 
@@ -549,6 +554,13 @@ function diffList() {
     out.push({ text: 'Новая база ' + esc(rn) + ': ' + nbText(a) + ' → <b>' + nbText(b) + '</b>',
       undo: () => { if (a) NB[rn] = JSON.parse(JSON.stringify(a)); else delete NB[rn]; store.set('colony.newBases', NB); draw(); } });
   }
+  const oBl = old.builds || {}, bText = l => !l || !l.length ? 'нет' : l.map(q => (BUILD_KINDS[q.t] || { name: q.t }).name + ' ' + q.x + ',' + q.y).join('; ');
+  for (const rn of [...new Set(Object.keys(oBl).concat(Object.keys(BLD)))].sort()) {
+    const a = oBl[rn], b = BLD[rn];
+    if (bText(a) === bText(b)) continue;
+    out.push({ text: 'Постройки в ' + esc(rn) + ': ' + bText(a) + ' → <b>' + bText(b) + '</b>',
+      undo: () => { if (a && a.length) BLD[rn] = JSON.parse(JSON.stringify(a)); else delete BLD[rn]; saveBld(); draw(); } });
+  }
   const oG = old.guardsByBase || {}, oA = old.guardAt || {};
   for (const num of [...new Set(Object.keys(oG).concat(Object.keys(GBB)))].sort((x, y) => x - y)) {
     const a = oG[num] || 0, b = GBB[num] || 0; if (a === b) continue;
@@ -616,7 +628,7 @@ async function sendToGame(st) {
 }
 $('copyCfg').addEventListener('click', () => copy('cfg', 'cfgSt'));
 $('doImp').addEventListener('click', () => {
-  try { const o = JSON.parse($('imp').value); S = clean(o.settings || o); if (o.remotes) { REM = o.remotes; store.set('colony.remotes', REM); } if (o.researchersByBase) { RES = o.researchersByBase; store.set('colony.resByBase', RES); } if (o.newBases) { NB = o.newBases; store.set('colony.newBases', NB); } if (o.guardsByBase) GBB = o.guardsByBase; if (o.guardAt) GA = o.guardAt; saveGuards(); save(); renderForm(); build(); draw(); $('impSt').textContent = 'Загружено'; $('imp').value = ''; }
+  try { const o = JSON.parse($('imp').value); S = clean(o.settings || o); if (o.remotes) { REM = o.remotes; store.set('colony.remotes', REM); } if (o.researchersByBase) { RES = o.researchersByBase; store.set('colony.resByBase', RES); } if (o.newBases) { NB = o.newBases; store.set('colony.newBases', NB); } if (o.guardsByBase) GBB = o.guardsByBase; if (o.guardAt) GA = o.guardAt; if (o.builds) { BLD = o.builds; saveBld(); } saveGuards(); save(); renderForm(); build(); draw(); $('impSt').textContent = 'Загружено'; $('imp').value = ''; }
   catch (e) { $('impSt').textContent = 'Не похоже на текст настроек'; }
 });
 
@@ -821,6 +833,7 @@ function up(e) {
   if (!pts.size) cv.classList.remove('drag');
   if (wasTap && pick) { pickTap(e); return; }
   if (wasTap) { const l = labelAt(e); if (l) { hideTip(); openRoomMenu(l, e); return; } }
+  if (wasTap) { const h = bldAtTap(e); if (h) { hideTip(); openBldMenu(h, e); return; } }
   if (wasTap && e.pointerType !== 'mouse') showTip(e, true);
 }
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -1115,9 +1128,20 @@ function paint() {
     const cx = (p[0] * 50 + q.x + .5 - view.x) * s, cy = (p[1] * 50 + q.y + .5 - view.y) * s;
     ctx.setLineDash([Math.max(2, s * .15), Math.max(2, s * .12)]); circle(cx, cy, Math.max(4, s * .6), null, '#5fd36f', Math.max(1.5, s * .1)); ctx.setLineDash([]);
   }
+  // Постройки с карты: не отправлено — голубой пунктир, отправлено — сплошной контур цвета постройки
+  for (const rn in BLD) {
+    const p = roomXY(rn); if (!p) continue;
+    for (const q of BLD[rn]) {
+      const cx = (p[0] * 50 + q.x + .5 - view.x) * s, cy = (p[1] * 50 + q.y + .5 - view.y) * s, sent = bldSent(rn, q);
+      ctx.lineWidth = Math.max(1.5, s * .1); ctx.strokeStyle = sent ? (LOOK[q.t] || LOOK.site) : '#4fd3ff';
+      if (!sent) ctx.setLineDash([Math.max(2, s * .15), Math.max(2, s * .12)]);
+      ctx.strokeRect(cx - s * .45, cy - s * .5, s * .9, s); ctx.setLineDash([]);
+      if (sent) { ctx.globalAlpha = .25; ctx.fillStyle = LOOK[q.t] || LOOK.site; ctx.fillRect(cx - s * .45, cy - s * .5, s * .9, s); ctx.globalAlpha = 1; }
+    }
+  }
   if (pick) {
     const p = roomXY(pick.rn);
-    if (p) { ctx.strokeStyle = '#5fd36f'; ctx.lineWidth = 3; ctx.strokeRect((p[0] * 50 - view.x) * s + 1.5, (p[1] * 50 - view.y) * s + 1.5, 50 * s - 3, 50 * s - 3); }
+    if (p) { ctx.strokeStyle = pick.build ? '#4fd3ff' : '#5fd36f'; ctx.lineWidth = 3; ctx.strokeRect((p[0] * 50 - view.x) * s + 1.5, (p[1] * 50 - view.y) * s + 1.5, 50 * s - 3, 50 * s - 3); }
   }
   // Граница каждой базы с её колониями — жёлтая линия по внешнему краю
   for (const group of baseGroups()) {
@@ -1193,8 +1217,9 @@ function openRoomMenu(l, e) {
     let ctl = '';
     if (F.some(x => x.id === 'researchers')) ctl += cnt('r', 'Исследователи', ((b.roles && b.roles.researcher) || 0) + '/' + resFor(b.num));
     if ((b.energyCap || 0) >= 690) ctl += cnt('g', 'Охранники', ((b.roles && b.roles.guard) || 0) + '/' + (GBB[b.num] || 0));
-    menu.innerHTML = '<b>' + esc(rn) + '</b><p>База ' + b.num + '.</p>' + alertHtml(rn) + ctl + guardHere(rn, b.num) + '<div class="bar"><button id="rmClose">Закрыть</button></div><div class="status" id="rmSt"></div>';
+    menu.innerHTML = '<b>' + esc(rn) + '</b><p>База ' + b.num + '.</p>' + alertHtml(rn) + ctl + guardHere(rn, b.num) + '<div class="bar"><button class="go" id="bBuild">Построить</button><button id="rmClose">Закрыть</button></div><div class="status" id="rmSt"></div>';
     bindAck(rn); bindGuardHere(rn, b.num);
+    $('bBuild').addEventListener('click', () => buildMenu(rn));
     menu.querySelectorAll('button[data-c]').forEach(bt => bt.addEventListener('click', () => {
       const d = +bt.dataset.d;
       if (bt.dataset.c === 'r') setResearchers(b.num, d); else { GBB[b.num] = Math.max(0, Math.min(20, (GBB[b.num] || 0) + d)); saveGuards(); build(); renderStats(); }
@@ -1312,6 +1337,50 @@ function applyNB() {
   store.set('colony.newBases', NB); build(); draw(); renderStats();
   menu.style.display = 'none'; $('mapSt').textContent = SEND_HINT;
 }
+// ---------- Постройки с карты ----------
+// Отправлена ли постройка: такая же есть в настройках, которые сейчас в игре
+function bldSent(rn, q) { const g = gameState(); return !!(g && ((g.cfg.builds || {})[rn] || []).some(o => o.t === q.t && o.x === q.x && o.y === q.y)); }
+function bldGame(rn, q) { const b = ((live && live.stats && live.stats.bases) || []).find(x => x.room === rn); return b && (b.bld || []).find(o => o.t === q.t && o.x === q.x && o.y === q.y); }
+const BLD_ST = { wait: 'ждёт уровня контроллера', site: 'стройка идёт', done: 'построено', clear: 'убирают дорогу с клетки', err: 'поставить нельзя' };
+function buildMenu(rn) {
+  const have = BLD[rn] || [], b = ((live && live.stats && live.stats.bases) || []).find(x => x.room === rn) || {};
+  const rows = Object.keys(BUILD_KINDS).map(t => {
+    const k = BUILD_KINDS[t], busy = k.one && (have.some(q => q.t === t) || (t === 'storage' && b.storage));
+    return '<div class="bar" style="align-items:center;flex-wrap:wrap;margin:6px 0"><button data-bt="' + t + '"' + (busy ? ' disabled' : '') + '>' + k.name + '</button><span class="status">' +
+      (busy ? 'уже есть' : 'с ' + k.lvl + ' уровня контроллера' + ((b.rcl || 0) < k.lvl ? ' (сейчас ' + (b.rcl || 0) + ')' : '')) + '</span></div>';
+  }).join('');
+  menu.innerHTML = '<b>' + esc(rn) + '</b><p>Что построить? Потом нажми клетку в этой комнате.</p>' + rows + '<div class="bar"><button id="rmClose">Назад</button></div>';
+  menu.querySelectorAll('button[data-bt]').forEach(bt => bt.addEventListener('click', () => startBuildPick(rn, bt.dataset.bt, -1)));
+  $('rmClose').addEventListener('click', () => { menu.style.display = 'none'; });
+}
+function startBuildPick(rn, t, i) {
+  pick = { rn, build: { t, i } }; menu.style.display = 'none';
+  $('mapSt').textContent = 'Нажми клетку для: ' + BUILD_KINDS[t].name + ' в ' + rn + ' (нажатие вне комнаты — отмена)'; draw();
+}
+function bldAtTap(e) {
+  const r = cv.getBoundingClientRect();
+  const wx = view.x + (e.clientX - r.left) / view.s, wy = view.y + (e.clientY - r.top) / view.s;
+  const rx = Math.floor(wx / 50), ry = Math.floor(wy / 50), x = Math.floor(wx - rx * 50), y = Math.floor(wy - ry * 50), rn = roomName(rx, ry);
+  const i = (BLD[rn] || []).findIndex(q => q.x === x && q.y === y);
+  return i < 0 ? null : { rn, i };
+}
+function openBldMenu(h, e) {
+  const q = BLD[h.rn][h.i], sent = bldSent(h.rn, q), gs = sent && bldGame(h.rn, q);
+  const done = gs && gs.st === 'done';
+  let info = '<p>' + BUILD_KINDS[q.t].name + ' на ' + q.x + ',' + q.y + ' · ' + (!sent ? 'не отправлено в игру' : gs ? BLD_ST[gs.st] + (gs.st === 'wait' && gs.need ? ' (' + gs.need + ')' : '') + (gs.err ? ' (код ' + gs.err + ') — выбери другую клетку' : '') : 'отправлено, ждёт ответа игры') + '</p>';
+  const btn = [];
+  if (!done) btn.push('<button id="bMove">Переставить</button>');
+  if (!sent) btn.push('<button id="bDel">Удалить</button>');
+  btn.push('<button id="rmClose">Закрыть</button>');
+  menu.innerHTML = '<b>' + esc(h.rn) + '</b>' + info + '<div class="bar" style="flex-wrap:wrap">' + btn.join('') + '</div>';
+  if ($('bMove')) $('bMove').addEventListener('click', () => startBuildPick(h.rn, q.t, h.i));
+  if ($('bDel')) $('bDel').addEventListener('click', () => { BLD[h.rn].splice(h.i, 1); if (!BLD[h.rn].length) delete BLD[h.rn]; saveBld(); build(); draw(); menu.style.display = 'none'; $('mapSt').textContent = SEND_HINT; });
+  $('rmClose').addEventListener('click', () => { menu.style.display = 'none'; });
+  menu.style.display = 'block';
+  const r = cv.getBoundingClientRect();
+  menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, e.clientX - menu.offsetWidth / 2)) + 'px';
+  menu.style.top = Math.max(8, Math.min(innerHeight - menu.offsetHeight - 8, e.clientY + 14)) + 'px';
+}
 // Выбор клетки спавна: меню закрывается, следующее нажатие в этой комнате ставит клетку
 let pick = null;
 function startPick(rn, base) {
@@ -1323,6 +1392,15 @@ async function pickTap(e) {
   const wx = view.x + (e.clientX - r.left) / view.s, wy = view.y + (e.clientY - r.top) / view.s;
   const rx = Math.floor(wx / 50), ry = Math.floor(wy / 50), x = Math.floor(wx - rx * 50), y = Math.floor(wy - ry * 50);
   const p = pick; pick = null;
+  if (p.build) {
+    if (roomName(rx, ry) !== p.rn || x < 1 || y < 1 || x > 48 || y > 48) { showAge(); draw(); return; }
+    const l = BLD[p.rn] = BLD[p.rn] || [], q = { t: p.build.t, x, y };
+    if (l.some((o, j) => j !== p.build.i && o.x === x && o.y === y)) { $('mapSt').textContent = 'Эта клетка уже занята другой постройкой'; draw(); return; }
+    if (p.build.i >= 0 && l[p.build.i]) l[p.build.i] = q; else l.push(q);
+    saveBld(); build(); draw();
+    $('mapSt').textContent = BUILD_KINDS[q.t].name + ': ' + p.rn + ' ' + x + ',' + y + '. ' + SEND_HINT;
+    return;
+  }
   if (roomName(rx, ry) !== p.rn || x < 2 || y < 2 || x > 47 || y > 47) { showAge(); draw(); return; }
   const old = NB[p.rn] || {};
   NB[p.rn] = Object.assign({}, old, { base: p.base, x, y });
