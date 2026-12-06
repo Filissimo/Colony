@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "48",
+ "major": "49",
  "fields": [
   {
    "g": "Рабочие",
@@ -2517,9 +2517,11 @@ function makeStats() {
   let total = 0;
   for (const name in Game.creeps) {
     const m = Game.creeps[name].memory;
+    total++;
+    // В карточке базы — только те, кто работает в комнате базы; колонии и новые базы считают своих сами
+    if (m.troom || m.found || m.remote) continue;
     const r = roles[m.home] || (roles[m.home] = {});
     r[m.role] = (r[m.role] || 0) + 1;
-    total++;
     if (m.role === 'hauler') {
       const hs = hsz[m.home] || (hsz[m.home] = {}), n = Game.creeps[name].body.filter(p => p.type === CARRY).length;
       hs[n] = (hs[n] || 0) + 1;
@@ -2568,7 +2570,7 @@ function makeStats() {
 function colonyStats(num) {
   return colonyList(num).map(rn => {
     const rm = remoteMem(rn), roles = {}, room = Game.rooms[rn];
-    for (const n in Game.creeps) { const m = Game.creeps[n].memory; if (m.troom === rn) roles[m.role] = (roles[m.role] || 0) + 1; }
+    for (const n in Game.creeps) { const m = Game.creeps[n].memory; if (m.troom === rn || m.remote === rn) roles[m.role] = (roles[m.role] || 0) + 1; }
     return { room: rn, st: rm.stage === undefined ? 0 : rm.stage, redT: rm.redT || 0,
       seen: rm.hostile ? Game.time - rm.hostile.t : null, seenAt: rm.hostile && rm.hostile.at || 0, cour: rm.firstThief ? Game.time - rm.firstThief : null,
       roles: roles,
