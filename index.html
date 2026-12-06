@@ -65,7 +65,6 @@
   <div class="mapbar">
     <span class="chip" id="mapSt">Загружаю…</span>
     <div id="syncBar" class="chip" style="display:none;white-space:normal;margin-top:6px"></div>
-    <button id="fit">Вся карта</button>
   </div>
 </section>
 <div id="tip"></div>
@@ -617,6 +616,7 @@ async function sendToGame(st) {
     if (d.badPassword || d.needPassword) { needLogin(d.error); throw new Error(d.error); }
     if (d.locked) throw new Error(d.error);
     if (!d.ok) throw new Error(d.error || 'не получилось');
+    store.set('colony.sentVer', { v, at: Date.now() });
     commitVer();
     st.textContent = 'Версия ' + v + ' отправлена в ветку ' + d.branch + '. В игре заработает со следующего тика.';
     ok = true;
@@ -686,10 +686,14 @@ function showAge() {
   const sec = Math.round((Date.now() - live.at) / 1000);
   const inGame = (live.stats && live.stats.ver) || '5 или старше', want = pendingVer();
   const old = inGame !== want;
+  // Только что отправили эту версию — игра ещё не успела её показать
+  const sent = store.get('colony.sentVer', null), justSent = old && sent && sent.v === want, sm = sent ? Math.floor((Date.now() - sent.at) / 60000) : 0;
   setStatus('Тик ' + live.t + ' · ' + (sec < 90 ? sec + ' с' : Math.round(sec / 60) + ' мин') + ' назад · в игре версия ' + inGame +
-    (old ? ', на сайте ' + want + ' — отправь код во вкладке «Код»' : ''), old);
+    (justSent ? (sm < 10 ? ', версия ' + want + ' отправлена ' + (sm < 1 ? 'только что' : sm + ' мин назад') + ' — заработает, как только игра её подхватит'
+      : ', версия ' + want + ' отправлена ' + sm + ' мин назад, но игра её ещё не показывает — проверь вкладку «Код»') :
+     old ? ', на сайте ' + want + ' — отправь код во вкладке «Код»' : ''), old && !justSent);
   // Точка на вкладке «Код»: есть что отправить
-  const ct = document.querySelector('button[data-t=code]'); if (ct) ct.textContent = old ? 'Код •' : 'Код';
+  const ct = document.querySelector('button[data-t=code]'); if (ct) ct.textContent = old && !justSent ? 'Код •' : 'Код';
 }
 // Комнаты с обзором (есть данные из игры)
 function dataRooms() {
@@ -803,7 +807,7 @@ function fit() {
   view.x = x0 * 50 + w / 2 - W / 2 / view.s; view.y = y0 * 50 + h / 2 - H / 2 / view.s;
   fitted = true; draw();
 }
-$('fit').addEventListener('click', fit);
+
 function zoomAt(px, py, k) {
   const s2 = Math.max(LOOK.minZoom, Math.min(LOOK.maxZoom, view.s * k));
   const wx = view.x + px / view.s, wy = view.y + py / view.s;
