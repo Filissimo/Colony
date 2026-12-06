@@ -1275,6 +1275,29 @@ function miniMap(b, here) {
   }
   return svg;
 }
+// Карточка новой базы: откуда, где спавн, этап, путь, строители
+function newBaseCard(T) {
+  const q = NB[T], f = foundOf(T), box = el('section', 'base');
+  const hd = el('h3'); hd.append(miniMap({ room: T, num: -1 }, T), document.createTextNode('Новая база · ' + T));
+  box.append(hd, el('div', 'sub', 'Основывает база ' + q.base + ', спавн на ' + q.x + ',' + q.y));
+  const facts = el('div', 'facts');
+  const fact = (k, v) => { const d = el('div'); d.append(el('em', '', k + ': '), document.createTextNode(v)); facts.append(d); return d; };
+  fact('Этап', f ? FOUND_ST[f.st] || f.st : 'ждёт отправки');
+  if (f && f.route.length) fact('Путь', f.route.join(' → ')).className = 'wide';
+  if (f && f.claimer) fact('Клеймер сейчас в', f.claimer);
+  if (f && f.st === 'build') fact('Строители', f.pioneers + '/' + f.pn);
+  if (f && f.err) fact('Спавн', 'на этой клетке поставить нельзя (код ' + f.err + ') — выбери другую в меню комнаты на карте').className = 'wide';
+  box.append(facts);
+  for (const rn of (f && f.route) || []) {
+    const k = watchKind(rn); if (!k) continue;
+    const w = live.watch[rn], d = el('div', 'colony');
+    d.style.borderLeftColor = k === 'red' ? '#ff5a4a' : '#ffa04a';
+    d.append(el('b', '', rn + (k === 'red' ? ' · враги, ждёт решения' : ' · враги, одобрено')));
+    d.append(el('div', 'warn', 'Видели ' + (live.t - w.hostile.t) + ' тиков назад: ' + w.hostile.list.map(e => e[2] + ' (' + bodyText(e[3]) + ')').join(', ')));
+    box.append(d);
+  }
+  return box;
+}
 function renderStats() {
   const s = live && live.stats; if (!s) return;
   const tiles = $('tiles'); tiles.textContent = '';
@@ -1284,7 +1307,22 @@ function renderStats() {
   tile(s.cpu.used + ' / ' + s.cpu.limit, 'CPU за тик');
   tile(s.cpu.bucket, 'запас CPU');
   const bases = $('bases'); bases.textContent = '';
+  // Вкладки: каждая база и каждая новая база, которую основывают
+  const caps = new Set(s.bases.map(b => b.room));
+  const tabs = s.bases.map(b => ['b' + b.num, 'База ' + b.num + ' · ' + b.room])
+    .concat(Object.keys(NB).filter(T => !caps.has(T)).map(T => ['n' + T, 'Новая база · ' + T]));
+  let cur = store.get('colony.baseTab', '');
+  if (!tabs.some(t => t[0] === cur)) cur = tabs.length ? tabs[0][0] : '';
+  const bar = el('div', 'subtabs'); bar.setAttribute('role', 'tablist');
+  for (const [k, t] of tabs) {
+    const bt = el('button', '', t); bt.setAttribute('role', 'tab'); bt.setAttribute('aria-selected', k === cur ? 'true' : 'false');
+    bt.addEventListener('click', () => { store.set('colony.baseTab', k); renderStats(); });
+    bar.append(bt);
+  }
+  if (tabs.length) bases.append(bar);
+  if (cur[0] === 'n') { bases.append(newBaseCard(cur.slice(1))); return; }
   for (const b of s.bases) {
+    if ('b' + b.num !== cur) continue;
     const box = el('section', 'base');
     const hd = el('h3'); hd.append(miniMap(b, b.room), document.createTextNode('База ' + b.num + ' · ' + b.room));
     box.append(hd, el('div', 'sub', 'Спавн: ' + b.spawns.join(', ')));
@@ -1319,15 +1357,6 @@ function renderStats() {
     for (const [n, pct, sp, wt] of b.busy || []) fact('Спавн ' + n + ' занят', pct + '% за 1500 тиков' + (sp !== undefined ? ' (спавнит ' + sp + '%, ждёт энергию ' + wt + '%)' : '')); facts.lastChild.className = 'wide';
     box.append(facts);
     renderSources(b.sources, box);
-    // Новые базы, которые основывает эта база
-    for (const T of Object.keys(NB).filter(T => NB[T].base === b.num)) {
-      const f = foundOf(T), d = el('div', 'colony');
-      d.style.borderLeftColor = '#5fd36f';
-      d.append(el('b', '', 'Новая база ' + T + ' · ' + (f ? FOUND_ST[f.st] || f.st : 'ждёт отправки')));
-      if (f && f.st === 'build') d.append(el('div', 'sub', 'Строители: ' + f.pioneers + '/' + f.pn));
-      if (f && watchPlans) { const reds = f.route.filter(rn => watchKind(rn) === 'red'); if (reds.length) d.append(el('div', 'warn', 'Враги на пути: ' + reds.join(', '))); }
-      box.append(d);
-    }
     // Колонии базы
     for (const c of b.colonies || []) {
       const d = el('div', 'colony'), k = colKind(c.room);
