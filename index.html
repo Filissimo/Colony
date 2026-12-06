@@ -400,7 +400,7 @@ let NB = store.get('colony.newBases', {});
 let GBB = store.get('colony.guardsByBase', {}), GA = store.get('colony.guardAt', {});
 // Постройки с карты: { комната: [{ t: 'storage', x, y }] }
 let BLD = store.get('colony.builds', {});
-const BUILD_KINDS = { storage: { name: 'Хранилище', lvl: 4, one: true } };
+const BUILD_KINDS = { storage: { name: 'Хранилище', lvl: 4, one: true }, container: { name: 'Контейнер', lvl: 0, note: 'до 5 в комнате вместе с автоматическими' } };
 const saveBld = () => store.set('colony.builds', BLD);
 const saveGuards = () => { store.set('colony.guardsByBase', GBB); store.set('colony.guardAt', GA); }; // своё число исследователей у каждой базы
 // Эпоха — номер тика последнего респавна; планы колоний и баз в игре действуют только с той же эпохой
@@ -1341,13 +1341,13 @@ function applyNB() {
 // Отправлена ли постройка: такая же есть в настройках, которые сейчас в игре
 function bldSent(rn, q) { const g = gameState(); return !!(g && ((g.cfg.builds || {})[rn] || []).some(o => o.t === q.t && o.x === q.x && o.y === q.y)); }
 function bldGame(rn, q) { const b = ((live && live.stats && live.stats.bases) || []).find(x => x.room === rn); return b && (b.bld || []).find(o => o.t === q.t && o.x === q.x && o.y === q.y); }
-const BLD_ST = { wait: 'ждёт уровня контроллера', site: 'стройка идёт', done: 'построено', clear: 'убирают дорогу с клетки', err: 'поставить нельзя' };
+const BLD_ST = { wait: 'ждёт уровня контроллера', site: 'стройка идёт', done: 'построено', clear: 'убирают дорогу с клетки', err: 'поставить нельзя', limit: 'в комнате уже предел таких построек — ждёт, пока освободится место' };
 function buildMenu(rn) {
   const have = BLD[rn] || [], b = ((live && live.stats && live.stats.bases) || []).find(x => x.room === rn) || {};
   const rows = Object.keys(BUILD_KINDS).map(t => {
     const k = BUILD_KINDS[t], busy = k.one && (have.some(q => q.t === t) || (t === 'storage' && b.storage));
     return '<div class="bar" style="align-items:center;flex-wrap:wrap;margin:6px 0"><button data-bt="' + t + '"' + (busy ? ' disabled' : '') + '>' + k.name + '</button><span class="status">' +
-      (busy ? 'уже есть' : 'с ' + k.lvl + ' уровня контроллера' + ((b.rcl || 0) < k.lvl ? ' (сейчас ' + (b.rcl || 0) + ')' : '')) + '</span></div>';
+      (busy ? 'уже есть' : k.note || 'с ' + k.lvl + ' уровня контроллера' + ((b.rcl || 0) < k.lvl ? ' (сейчас ' + (b.rcl || 0) + ')' : '')) + '</span></div>';
   }).join('');
   menu.innerHTML = '<b>' + esc(rn) + '</b><p>Что построить? Потом нажми клетку в этой комнате.</p>' + rows + '<div class="bar"><button id="rmClose">Назад</button></div>';
   menu.querySelectorAll('button[data-bt]').forEach(bt => bt.addEventListener('click', () => startBuildPick(rn, bt.dataset.bt, -1)));

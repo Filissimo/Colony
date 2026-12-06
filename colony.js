@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "62",
+ "major": "63",
  "fields": [
   {
    "g": "Рабочие",
@@ -529,7 +529,7 @@
   },
   {
    "t": "Постройки с карты",
-   "h": "<ul><li>В меню базы на карте — «Построить» и список построек (пока хранилище). Выбираешь и нажимаешь клетку в комнате базы.</li><li>Пока не отправлено в игру — рисуется пунктиром; нажми на неё — «Переставить» или «Удалить». Нажатие мимо меню закрывает его, а мимо комнаты — отменяет перестановку.</li><li>В игре стройку ставят, когда уровень контроллера позволяет (хранилище — с 4 уровня). Дорогу на этой клетке убирают сразу, как план пришёл в игру, и новую там не строят; экстеншены, контейнеры и дороги на эту клетку не ставят. Строят рабочие, как любую стройку.</li><li>Отправленную, но ещё не построенную можно переставить: недостроенная стройка на старом месте убирается (часть вложенного падает на землю).</li></ul>"
+   "h": "<ul><li>В меню базы на карте — «Построить» и список построек: хранилище, контейнер. Выбираешь и нажимаешь клетку в комнате базы.</li><li>Пока не отправлено в игру — рисуется пунктиром; нажми на неё — «Переставить» или «Удалить». Нажатие мимо меню закрывает его, а мимо комнаты — отменяет перестановку.</li><li>В игре стройку ставят, когда уровень контроллера позволяет (хранилище — с 4 уровня; контейнеров в комнате не больше 5 вместе с автоматическими). Под хранилищем дорогу убирают сразу, как план пришёл в игру, и новую там не строят; под контейнером дорога остаётся — по нему ходят. Экстеншены, контейнеры и дороги на эту клетку не ставят. Строят рабочие, как любую стройку.</li><li><b>Контейнеры игрока</b> — как обычные контейнеры базы: носильщики берут из самого полного и везут в самый пустой, дальнобойщики везут в ближайший, рабочие берут из ближайшего. Если такой контейнер стоит у источника или контроллера, он и работает как контейнер источника или контроллера.</li><li>Отправленную, но ещё не построенную можно переставить: недостроенная стройка на старом месте убирается (часть вложенного падает на землю).</li></ul>"
   },
   {
    "t": "Очередь спавна",
@@ -1601,12 +1601,18 @@ function runHauler(c, res) {
 // ---------- Большие постройки: по одной и только когда в комнате нет стройки ----------
 
 // ---------- Постройки, заданные на сайте: CFG.builds = { комната: [{ t: 'storage', x, y }] } ----------
-const BUILD_TYPES = { storage: STRUCTURE_STORAGE };
+const BUILD_TYPES = { storage: STRUCTURE_STORAGE, container: STRUCTURE_CONTAINER };
+const BUILD_WALK = { container: true }; // по ним ходят — дорогу под ними не трогаем
 function plannedBuilds(rn) { return plansOk() ? ((CFG.builds || {})[rn] || []).filter(b => BUILD_TYPES[b.t]) : []; }
-function plannedAt(rn, x, y) { return plannedBuilds(rn).some(b => b.x === x && b.y === y); }
+function plannedAt(rn, x, y, solidOnly) { return plannedBuilds(rn).some(b => b.x === x && b.y === y && !(solidOnly && BUILD_WALK[b.t])); }
 // Ставит стройку, когда уровень контроллера позволяет; отчёт — в Memory.rooms[rn].bld для сайта
 function placePlanned(room) {
   const list = plannedBuilds(room.name), mem = Memory.rooms[room.name] || (Memory.rooms[room.name] = {});
+  // Переставили или убрали из плана: недостроенную стройку на старой клетке убираем (построенное не трогаем)
+  for (const o of mem.bld || []) {
+    if (list.some(q => q.t === o.t && q.x === o.x && q.y === o.y) || !BUILD_TYPES[o.t]) continue;
+    room.lookForAt(LOOK_CONSTRUCTION_SITES, o.x, o.y).filter(s => s.my && s.structureType === BUILD_TYPES[o.t]).forEach(s => s.remove());
+  }
   if (!list.length) { delete mem.bld; return; }
   const lvl = room.controller ? room.controller.level : 0, out = [];
   for (const b of list) {
@@ -1614,15 +1620,13 @@ function placePlanned(room) {
     const row = { t: b.t, x: b.x, y: b.y };
     if (at(LOOK_STRUCTURES).some(s => s.structureType === type)) { row.st = 'done'; out.push(row); continue; }
     if (at(LOOK_CONSTRUCTION_SITES).some(s => s.structureType === type)) { row.st = 'site'; out.push(row); continue; }
-    // Переставили: недостроенную стройку этого типа не на плановой клетке убираем
-    for (const cs of room.find(FIND_MY_CONSTRUCTION_SITES, { filter: s => s.structureType === type && !list.some(q => q.t === b.t && q.x === s.pos.x && q.y === s.pos.y) })) cs.remove();
     // Дорогу на клетке убираем сразу, как план пришёл в игру (своя комната), стройку дороги — тоже
     const roads = at(LOOK_STRUCTURES).filter(s => s.structureType === STRUCTURE_ROAD);
-    at(LOOK_CONSTRUCTION_SITES).filter(s => s.structureType === STRUCTURE_ROAD).forEach(s => s.remove());
-    roads.forEach(s => s.destroy());
+    if (!BUILD_WALK[b.t]) at(LOOK_CONSTRUCTION_SITES).filter(s => s.structureType === STRUCTURE_ROAD).forEach(s => s.remove());
+    if (BUILD_WALK[b.t]) roads.length = 0; else roads.forEach(s => s.destroy());
     const have = room.find(FIND_STRUCTURES, { filter: s => s.structureType === type }).length + room.find(FIND_MY_CONSTRUCTION_SITES, { filter: s => s.structureType === type }).length;
     const max = (CONTROLLER_STRUCTURES[type] || {})[lvl] || 0;
-    if (have >= max) { row.st = 'wait'; row.need = Object.keys(CONTROLLER_STRUCTURES[type] || {}).map(Number).find(l => CONTROLLER_STRUCTURES[type][l] > have) || 0; out.push(row); continue; }
+    if (have >= max) { row.need = Object.keys(CONTROLLER_STRUCTURES[type] || {}).map(Number).find(l => CONTROLLER_STRUCTURES[type][l] > have) || 0; row.st = row.need ? 'wait' : 'limit'; out.push(row); continue; }
     if (roads.length) { row.st = 'clear'; out.push(row); continue; } // стройку поставим в следующий раз
     const r = room.createConstructionSite(b.x, b.y, type);
     row.st = r === OK ? 'site' : 'err'; if (r !== OK) row.err = r;
@@ -1806,7 +1810,7 @@ function tryRoad(room, x, y, heat, i) {
   if (room.getTerrain().get(x, y) & TERRAIN_MASK_WALL) { delete heat[i]; return; }
   const st = room.lookForAt(LOOK_STRUCTURES, x, y);
   if (st.some(s => s.structureType === STRUCTURE_ROAD)) return; // дорога уже есть — продолжаем считать, ходят ли по ней
-  if (st.length || plannedAt(room.name, x, y)) { delete heat[i]; return; }
+  if (st.length || plannedAt(room.name, x, y, true)) { delete heat[i]; return; }
   if (room.lookForAt(LOOK_CONSTRUCTION_SITES, x, y).length) return;
   if (room.lookForAt(LOOK_FLAGS, x, y).some(f => f.name.startsWith('ban'))) { delete heat[i]; return; }
   if (room.find(FIND_MY_CONSTRUCTION_SITES).length >= CFG.maxSites) return; // лимит на комнату
