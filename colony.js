@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "49",
+ "major": "50",
  "fields": [
   {
    "g": "Рабочие",
@@ -716,8 +716,12 @@ function runBase(room, spawns, b, ri) {
   const spawn = spawns.find(s => !s.spawning);
   if (!spawn) return;
   const num = spawn.memory.num;
+  // Что спавн собирается делать — для «Сводки»: роль, для какой комнаты, ждёт ли энергию
+  spawn.memory.q = { t: Game.time, s: 'free' };
   const make = (body, prefix, memory) => {
-    if (bodyCost(body) > room.energyAvailable) { spawn.memory.wantT = Game.time; return; } // надо, но ждёт энергию
+    const cost = bodyCost(body), wait = cost > room.energyAvailable;
+    spawn.memory.q = { t: Game.time, s: wait ? 'wait' : 'go', r: memory.role, rm: memory.troom || memory.found || room.name, c: cost };
+    if (wait) { spawn.memory.wantT = Game.time; return; } // надо, но ждёт энергию
     spawn.spawnCreep(body, prefix + num + '_' + Game.time.toString(36), { memory: Object.assign({ home: room.name }, memory) });
   };
   // ровно по одному решению спавна за тик
@@ -752,7 +756,11 @@ function runBase(room, spawns, b, ri) {
     const ttls = b.researchers.slice().sort((x, y) => y - x).slice(0, rNeed);
     rDue = ttls.length < rNeed ? 0 : ttls[ttls.length - 1] - lead;
   }
-  const fits = body => body.length * CREEP_SPAWN_TIME < Math.min(reserve, rDue > 0 ? rDue : Infinity); // успеет до смены
+  const fits = body => { // успеет до смены
+    const ok = body.length * CREEP_SPAWN_TIME < Math.min(reserve, rDue > 0 ? rDue : Infinity);
+    if (!ok && spawn.memory.q.s === 'free') spawn.memory.q = { t: Game.time, s: 'hold', r: reserve <= rDue ? 'miner' : 'researcher', rm: room.name, in: Math.round(Math.min(reserve, rDue)) };
+    return ok;
+  };
 
   // 3. Носильщики: норма в комплектах; не хватает меньше минимума — ждём, иначе делим недостающее поровну
   if (haulerStage) {
@@ -2134,6 +2142,16 @@ function trackSpawnBusy() {
     else if (mm.wantT === Game.time) mm.bw[k % 15]++;         // надо спавнить, но ждёт энергию
   }
 }
+// Что спавн делает сейчас: [имя, 'spawning'|'wait'|'hold'|'free', роль, комната, осталось тиков / стоимость / через сколько]
+function spawnQueue(s) {
+  if (s.spawning) {
+    const c = Game.creeps[s.spawning.name], m = c ? c.memory : {};
+    return [s.name, 'spawning', m.role || '', m.troom || m.found || m.home || s.room.name, s.spawning.remainingTime];
+  }
+  const q = s.memory.q;
+  if (!q || Game.time - q.t > 2) return [s.name, 'free'];
+  return [s.name, q.s === 'go' ? 'spawning' : q.s, q.r || '', q.rm || s.room.name, q.s === 'hold' ? q.in : q.c || 0];
+}
 // [занят всего %, спавнит %, ждёт энергию %]
 function spawnBusyPct(s) {
   const mm = s.memory; if (!mm.bz || !mm.bw) return [0, 0, 0];
@@ -2200,6 +2218,7 @@ function spawnRemote(room, spawn, make, fits, ri) {
     const fm = foundMem(T);
     if (fm.stage === 'ready' && fits(CLAIM_BODY)) {
       const name = 'f' + num + '_' + Game.time.toString(36);
+      spawn.memory.q = { t: Game.time, s: room.energyAvailable >= bodyCost(CLAIM_BODY) ? 'go' : 'wait', r: 'claimer', rm: T, c: bodyCost(CLAIM_BODY) };
       if (room.energyAvailable >= bodyCost(CLAIM_BODY) && spawn.spawnCreep(CLAIM_BODY, name, { memory: { home: room.name, role: 'claimer', found: T } }) === OK) { fm.claimer = name; fm.stage = 'claim'; }
       else spawn.memory.wantT = Game.time;
       return true;
@@ -2551,6 +2570,7 @@ function makeStats() {
       sources: room.find(FIND_SOURCES).map(s => [s.pos.x, s.pos.y].concat(sourceStat(rn, s))),
       roles: roles[rn] || {},
       busy: byRoom[rn].spawns.map(n => [n].concat(spawnBusyPct(Game.spawns[n]))),
+      queue: byRoom[rn].spawns.map(n => spawnQueue(Game.spawns[n])),
       colonies: colonyStats(byRoom[rn].num)
     });
   }

@@ -1431,6 +1431,18 @@ function renderStats() {
       facts.append(d);
     }
     for (const r in b.roles) if (!(r === 'hauler' && b.hSizes) && r !== 'researcher') fact(ROLES_PL[r] || r, b.roles[r]);
+    // Очередь спавна: кого делает или ждёт и для какой комнаты (мини-карта комнаты)
+    for (const q of b.queue || []) {
+      const d = el('div'); d.className = 'wide';
+      const roleName = r => (ROLES[r] || r).toLowerCase();
+      d.append(el('em', '', 'Спавн ' + q[0] + ': '));
+      const room = (txt, rn) => { const f = document.createDocumentFragment(), sp = el('span'); sp.style.whiteSpace = 'nowrap'; sp.append(miniMap(b, rn), document.createTextNode(rn)); f.append(document.createTextNode(txt), sp); return f; };
+      if (q[1] === 'free') d.append(document.createTextNode('свободен'));
+      else if (q[1] === 'spawning') d.append(room('делает: ' + roleName(q[2]) + ' для ', q[3]), document.createTextNode(q[4] ? ' · ещё ' + q[4] + ' т.' : ''));
+      else if (q[1] === 'wait') d.append(room('ждёт энергию на ' + roleName(q[2]) + ' (' + q[4] + ') для ', q[3]));
+      else if (q[1] === 'hold') d.append(room('держит время под смену: ' + roleName(q[2]) + ' для ', q[3]), document.createTextNode(' · через ' + q[4] + ' т.'));
+      facts.append(d);
+    }
     for (const [n, pct, sp, wt] of b.busy || []) fact('Спавн ' + n + ' занят', pct + '% за 1500 тиков' + (sp !== undefined ? ' (спавнит ' + sp + '%, ждёт энергию ' + wt + '%)' : '')); facts.lastChild.className = 'wide';
     box.append(facts);
     renderSources(b.sources, box);
