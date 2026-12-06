@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "50",
+ "major": "51",
  "fields": [
   {
    "g": "Рабочие",
@@ -2137,9 +2137,11 @@ function trackSpawnBusy() {
   for (const name in Game.spawns) {
     const s = Game.spawns[name], mm = s.memory;
     if (!mm.bz || !mm.bw || mm.bzK === undefined || k - mm.bzK >= 15) { mm.bz = new Array(15).fill(0); mm.bw = new Array(15).fill(0); mm.bzK = k; mm.bzT = mm.bzT || Game.time; }
-    while (mm.bzK < k) { mm.bzK++; mm.bz[mm.bzK % 15] = 0; mm.bw[mm.bzK % 15] = 0; }
+    if (!mm.bh) mm.bh = new Array(15).fill(0);
+    while (mm.bzK < k) { mm.bzK++; mm.bz[mm.bzK % 15] = 0; mm.bw[mm.bzK % 15] = 0; mm.bh[mm.bzK % 15] = 0; }
     if (s.spawning) mm.bz[k % 15]++;                          // спавнит
     else if (mm.wantT === Game.time) mm.bw[k % 15]++;         // надо спавнить, но ждёт энергию
+    else if (mm.q && mm.q.t === Game.time && mm.q.s === 'hold') mm.bh[k % 15]++; // держит время под смену шахтёра или исследователя
   }
 }
 // Что спавн делает сейчас: [имя, 'spawning'|'wait'|'hold'|'free', роль, комната, осталось тиков / стоимость / через сколько]
@@ -2152,12 +2154,13 @@ function spawnQueue(s) {
   if (!q || Game.time - q.t > 2) return [s.name, 'free'];
   return [s.name, q.s === 'go' ? 'spawning' : q.s, q.r || '', q.rm || s.room.name, q.s === 'hold' ? q.in : q.c || 0];
 }
-// [занят всего %, спавнит %, ждёт энергию %]
+// [занят всего %, спавнит %, ждёт энергию %, держит под смену %]
 function spawnBusyPct(s) {
-  const mm = s.memory; if (!mm.bz || !mm.bw) return [0, 0, 0];
+  const mm = s.memory; if (!mm.bz || !mm.bw) return [0, 0, 0, 0];
   const span = Math.max(1, Math.min(Game.time - mm.bzT + 1, 1400 + Game.time % 100 + 1));
-  const a = mm.bz.reduce((x, y) => x + y, 0), w = mm.bw.reduce((x, y) => x + y, 0);
-  return [Math.round((a + w) / span * 100), Math.round(a / span * 100), Math.round(w / span * 100)];
+  const sum = a => (a || []).reduce((x, y) => x + y, 0), a = sum(mm.bz), w = sum(mm.bw), hd = sum(mm.bh);
+  const pc = v => Math.round(v / span * 100);
+  return [pc(a + w + hd), pc(a), pc(w), pc(hd)];
 }
 
 // Каждый тик: что видно в дальних комнатах, нормы курьеров и дальнобойщиков

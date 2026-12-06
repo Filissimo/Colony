@@ -1443,7 +1443,7 @@ function renderStats() {
       else if (q[1] === 'hold') d.append(room('держит время под смену: ' + roleName(q[2]) + ' для ', q[3]), document.createTextNode(' · через ' + q[4] + ' т.'));
       facts.append(d);
     }
-    for (const [n, pct, sp, wt] of b.busy || []) fact('Спавн ' + n + ' занят', pct + '% за 1500 тиков' + (sp !== undefined ? ' (спавнит ' + sp + '%, ждёт энергию ' + wt + '%)' : '')); facts.lastChild.className = 'wide';
+    for (const [n, pct, sp, wt, hd] of b.busy || []) fact('Спавн ' + n + ' занят', pct + '% за 1500 тиков' + (sp !== undefined ? ' (спавнит ' + sp + '%, ждёт энергию ' + wt + '%' + (hd !== undefined ? ', держит под смену ' + hd + '%' : '') + ')' : '')); facts.lastChild.className = 'wide';
     box.append(facts);
     renderSources(b.sources, box);
     // Колонии базы
