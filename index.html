@@ -1233,7 +1233,7 @@ function openRoomMenu(l, e) {
     let ctl = '';
     if (F.some(x => x.id === 'researchers')) ctl += cnt('r', 'Исследователи', ((b.roles && b.roles.researcher) || 0) + '/' + resFor(b.num));
     if ((b.energyCap || 0) >= 690) ctl += cnt('g', 'Охранники', ((b.roles && b.roles.guard) || 0) + '/' + (GBB[b.num] || 0));
-    menu.innerHTML = '<b>' + esc(rn) + '</b><p>Хаб ' + b.num + ' · кластер ' + b.num + '.</p>' + alertHtml(rn) + ctl + guardHere(rn, b.num) + '<div class="bar"><button class="go" id="bBuild">Построить</button><button id="rmClose">Закрыть</button></div><div class="status" id="rmSt"></div>';
+    menu.innerHTML = '<b>' + esc(rn) + '</b>' + statBtn(rn) + '<p>Хаб ' + b.num + ' · кластер ' + b.num + '.</p>' + alertHtml(rn) + ctl + guardHere(rn, b.num) + '<div class="bar"><button class="go" id="bBuild">Построить</button><button id="rmClose">Закрыть</button></div><div class="status" id="rmSt"></div>';
     bindAck(rn); bindGuardHere(rn, b.num);
     $('bBuild').addEventListener('click', () => buildMenu(rn));
     menu.querySelectorAll('button[data-c]').forEach(bt => bt.addEventListener('click', () => {
@@ -1256,7 +1256,7 @@ function openRoomMenu(l, e) {
     const sup = bases.length > 1 ? '<label class="rmL">Хаб-поставщик</label><div class="bar" style="flex-wrap:wrap"><select id="nbBase">' +
       bases.map(x => '<option value="' + x.num + '"' + (x.num === q.base ? ' selected' : '') + '>Хаб ' + x.num + ' · ' + esc(x.room) + '</option>').join('') +
       '</select><button id="nbSup">Сменить</button></div>' : '';
-    menu.innerHTML = '<b>' + esc(rn) + '</b>' + info + watchSection(rn) + sup + '<div class="bar" style="margin-top:10px;flex-wrap:wrap">' + btn.join('') + '</div><div class="status" id="rmSt"></div>';
+    menu.innerHTML = '<b>' + esc(rn) + '</b>' + statBtn(rn) + '' + info + watchSection(rn) + sup + '<div class="bar" style="margin-top:10px;flex-wrap:wrap">' + btn.join('') + '</div><div class="status" id="rmSt"></div>';
     if ($('nbSup')) $('nbSup').addEventListener('click', () => { const v = +$('nbBase').value; if (v === q.base) return; q.base = v; applyNB(); });
     if ($('nbRetry')) $('nbRetry').addEventListener('click', () => { q.retry = f.failT; applyNB(); });
     $('nbMove').addEventListener('click', () => startPick(rn, q.base));
@@ -1304,7 +1304,7 @@ function openRoomMenu(l, e) {
     const move = bases.length > 1 ? '<label class="rmL">Хаб узла</label><div class="bar" style="flex-wrap:wrap"><select id="rmBase">' +
       bases.map(x => '<option value="' + x.num + '"' + (x.num === p.base ? ' selected' : '') + '>Хаб ' + x.num + ' · ' + esc(x.room) + '</option>').join('') +
       '</select><button id="rmMove">Перевести к этому хабу</button></div>' : '';
-    menu.innerHTML = '<b>' + esc(rn) + '</b>' + info + watchSection(rn) + move + '<div class="bar" style="margin-top:10px;flex-wrap:wrap">' + btn.join('') + '</div><div class="status" id="rmSt"></div>';
+    menu.innerHTML = '<b>' + esc(rn) + '</b>' + statBtn(rn) + '' + info + watchSection(rn) + move + '<div class="bar" style="margin-top:10px;flex-wrap:wrap">' + btn.join('') + '</div><div class="status" id="rmSt"></div>';
     // Перевод: у новой базы колония становится последней по счёту (как будто та основала ещё одну)
     if ($('rmMove')) $('rmMove').addEventListener('click', () => { const nb = +$('rmBase').value; if (nb === p.base) return; p.base = nb; p.ord = Math.max(0, ...Object.values(REM).map(q => q.ord || 0)) + 1; applyRem(rn); });
     $('nbGo').addEventListener('click', () => startPick(rn, p.base));
@@ -1353,6 +1353,23 @@ function applyNB() {
   store.set('colony.newBases', NB); build(); draw(); renderStats();
   menu.style.display = 'none'; $('mapSt').textContent = SEND_HINT;
 }
+// Жёлтая кнопка у названия комнаты в меню: в «Сводку» к этой комнате (хаб, узел или новый хаб)
+function statPlace(rn) {
+  const bases = (live && live.stats && live.stats.bases) || [], b = bases.find(x => x.room === rn);
+  if (b) return { tab: 'b' + b.num, num: b.num, room: 'h' };
+  const c = bases.find(x => (x.colonies || []).some(q => q.room === rn));
+  if (c) return { tab: 'b' + c.num, num: c.num, room: rn };
+  if (NB[rn]) return { tab: 'n' + rn };
+  return null;
+}
+function statBtn(rn) { return statPlace(rn) ? ' <button class="go toStats" data-rn="' + esc(rn) + '" style="margin-left:8px;padding:4px 10px;font-size:13px;vertical-align:middle">Сводка</button>' : ''; }
+function goStats(rn) {
+  const p = statPlace(rn); if (!p) return;
+  store.set('colony.baseTab', p.tab);
+  if (p.num !== undefined) { const o = store.get('colony.roomTab', {}); o[p.num] = p.room; store.set('colony.roomTab', o); }
+  menu.style.display = 'none'; openTab('stats'); renderStats(); window.scrollTo(0, 0);
+}
+menu.addEventListener('click', e => { const bt = e.target.closest('.toStats'); if (bt) goStats(bt.dataset.rn); });
 // ---------- Постройки с карты ----------
 // Отправлена ли постройка: такая же есть в настройках, которые сейчас в игре
 function bldSent(rn, q) { const g = gameState(); return !!(g && ((g.cfg.builds || {})[rn] || []).some(o => o.t === q.t && o.x === q.x && o.y === q.y)); }
@@ -1365,7 +1382,7 @@ function buildMenu(rn) {
     return '<div class="bar" style="align-items:center;flex-wrap:wrap;margin:6px 0"><button data-bt="' + t + '"' + (busy ? ' disabled' : '') + '>' + k.name + '</button><span class="status">' +
       (busy ? 'уже есть' : k.note || 'с ' + k.lvl + ' уровня контроллера' + ((b.rcl || 0) < k.lvl ? ' (сейчас ' + (b.rcl || 0) + ')' : '')) + '</span></div>';
   }).join('');
-  menu.innerHTML = '<b>' + esc(rn) + '</b><p>Что построить? Потом нажми клетку в этой комнате.</p>' + rows + '<div class="bar"><button id="rmClose">Назад</button></div>';
+  menu.innerHTML = '<b>' + esc(rn) + '</b>' + statBtn(rn) + '<p>Что построить? Потом нажми клетку в этой комнате.</p>' + rows + '<div class="bar"><button id="rmClose">Назад</button></div>';
   menu.querySelectorAll('button[data-bt]').forEach(bt => bt.addEventListener('click', () => startBuildPick(rn, bt.dataset.bt, -1)));
   $('rmClose').addEventListener('click', () => { menu.style.display = 'none'; });
 }
@@ -1388,7 +1405,7 @@ function openBldMenu(h, e) {
   if (!done) btn.push('<button id="bMove">Переставить</button>');
   if (!sent) btn.push('<button id="bDel">Удалить</button>');
   btn.push('<button id="rmClose">Закрыть</button>');
-  menu.innerHTML = '<b>' + esc(h.rn) + '</b>' + info + '<div class="bar" style="flex-wrap:wrap">' + btn.join('') + '</div>';
+  menu.innerHTML = '<b>' + esc(h.rn) + '</b>' + statBtn(h.rn) + '' + info + '<div class="bar" style="flex-wrap:wrap">' + btn.join('') + '</div>';
   if ($('bMove')) $('bMove').addEventListener('click', () => startBuildPick(h.rn, q.t, h.i));
   if ($('bDel')) $('bDel').addEventListener('click', () => { BLD[h.rn].splice(h.i, 1); if (!BLD[h.rn].length) delete BLD[h.rn]; saveBld(); build(); draw(); menu.style.display = 'none'; $('mapSt').textContent = SEND_HINT; });
   $('rmClose').addEventListener('click', () => { menu.style.display = 'none'; });
