@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "59",
+ "major": "60",
  "fields": [
   {
    "g": "Рабочие",
@@ -488,7 +488,7 @@
   },
   {
    "t": "Шахтёры",
-   "h": "<ul><li>Появляются, только когда готов их контейнер. Сколько: {minersPerSource} на источник, но не больше, чем есть мест.</li><li>Тело: 4 WORK, 2 CARRY, 1 MOVE (550 энергии), а если вместимость 600 и больше — 2 MOVE.</li><li>Стоит между источником и контейнером, копает и складывает в контейнер. Копает, только если добытое целиком поместится в него, а в контейнер скидывает заранее — так энергия не падает на землю. Не копает, только когда контейнер полон и в шахтёре нет места на один удар — тогда ждёт (🈵), пока из контейнера заберут. Если источник пуст — скидывает всё в контейнер и ждёт восстановления (⏳). Если контейнер слабее {repairPercent}% — сначала чинит его.</li><li><b>Смена заранее:</b> новый шахтёр начинает спавниться так, чтобы прийти, когда старый умрёт: время спавна (3 тика на часть тела) плюс дорога. На это время спавн забронирован: другой крип не начнёт спавниться, если не успеет закончить до смены.</li><li>Рабочие не копают у источника, где есть шахтёры.</li></ul>"
+   "h": "<ul><li>Появляются, только когда готов их контейнер. Сколько: {minersPerSource} на источник, но не больше, чем есть мест.</li><li>Тело: 4 WORK, 2 CARRY, 1 MOVE (550 энергии), а если вместимость 600 и больше — 2 MOVE.</li><li>Стоит между источником и контейнером, копает и складывает в контейнер. Копает, только если добытое целиком поместится в него, а в контейнер скидывает заранее — так энергия не падает на землю. Не копает, только когда контейнер полон и в шахтёре нет места на один удар — тогда ждёт (🈵), пока из контейнера заберут. Если источник пуст — скидывает всё в контейнер и ждёт восстановления (⏳). Если контейнер слабее {repairPercent}% — сначала чинит его.</li><li><b>Смена заранее:</b> новый шахтёр начинает спавниться так, чтобы прийти, когда старый умрёт: время спавна (3 тика на часть тела) плюс дорога. На это время спавн забронирован: другой крип не начнёт спавниться, если не успеет закончить до смены.</li><li><b>Без брони</b> (и на базе, и в колониях): если контейнер у источника полон или оставшиеся шахтёры сами успевают выкопать источник до восстановления — спавн под смену не держится, новый шахтёр делается в обычной очереди, когда спавн свободен.</li><li>Рабочие не копают у источника, где есть шахтёры.</li></ul>"
   },
   {
    "t": "Два контейнера: носильщики",
@@ -598,8 +598,8 @@ module.exports.loop = function () {
   const res = { take: {}, give: {} };
   const crowd = {}; // сколько рабочих работает на одну цель
   const ri = {};    // дальние комнаты: кто туда работает
-  const remoteInfo = rn => ri[rn] || (ri[rn] = { thieves: 0, thievesOut: 0, thievesIdle: 0, claimers: [], miners: {}, minersHere: 0, lsets: 0, lhaulers: 0, lhaulersOut: 0, lhaulersIdle: 0 });
-  const baseInfo = home => info[home] || (info[home] = { workers: 0, workerSets: 0, researchers: [], haulers: 0, haulersOut: 0, haulerSets: 0, haulersIdle: 0, miners: {} });
+  const remoteInfo = rn => ri[rn] || (ri[rn] = { thieves: 0, thievesOut: 0, thievesIdle: 0, claimers: [], miners: {}, mw: {}, minersHere: 0, lsets: 0, lhaulers: 0, lhaulersOut: 0, lhaulersIdle: 0 });
+  const baseInfo = home => info[home] || (info[home] = { workers: 0, workerSets: 0, researchers: [], haulers: 0, haulersOut: 0, haulerSets: 0, haulersIdle: 0, miners: {}, mw: {} });
   for (const name in Game.creeps) {
     const c = Game.creeps[name];
     const m = c.memory;
@@ -622,8 +622,9 @@ module.exports.loop = function () {
       addGive(res, m);
     } else if (m.role === 'miner') {
       const ttl = c.spawning ? CREEP_LIFE_TIME : c.ticksToLive;
-      if (m.troom) { const x = remoteInfo(m.troom); (x.miners[m.sid] = x.miners[m.sid] || []).push(ttl); if (c.room.name === m.troom) x.minersHere++; }
-      else (b.miners[m.cid] = b.miners[m.cid] || []).push(ttl);
+      const w = [ttl, c.getActiveBodyparts(WORK)];
+      if (m.troom) { const x = remoteInfo(m.troom); (x.miners[m.sid] = x.miners[m.sid] || []).push(ttl); (x.mw[m.sid] = x.mw[m.sid] || []).push(w); if (c.room.name === m.troom) x.minersHere++; }
+      else { (b.miners[m.cid] = b.miners[m.cid] || []).push(ttl); (b.mw[m.cid] = b.mw[m.cid] || []).push(w); }
     } else if (m.role === 'researcher') {
       b.researchers.push(c.spawning ? CREEP_LIFE_TIME : c.ticksToLive);
     } else if (m.role === 'courier') {
@@ -773,7 +774,7 @@ function runBase(room, spawns, b, ri) {
     const ttls = (b.miners[c.id] || []).slice().sort((x, y) => y - x).slice(0, need);
     const due = ttls.length < need ? 0 : ttls[ttls.length - 1] - lead;
     if (due <= 0) { make(mBody, 'm', { role: 'miner', cid: c.id, sid: src.id }); return; }
-    reserve = Math.min(reserve, due);
+    if (!minerNoRush(src, c, b.mw[c.id], need)) reserve = Math.min(reserve, due);
   }
   // Исследователи (улучшают контроллер) — когда есть контейнер у контроллера; смена заранее, как у шахтёров
   let rDue = Infinity;
@@ -2403,6 +2404,17 @@ function updateRemotes(ri) {
 }
 
 // Спавн для дальних комнат — только когда база сама в порядке
+// Смену шахтёра можно не торопить (спавн под неё не держим): контейнер у источника полон
+// или оставшиеся шахтёры сами успевают выкопать источник до восстановления
+function minerNoRush(src, cont, mw, need) {
+  const list = (mw || []).slice().sort((x, y) => y[0] - x[0]).slice(0, need);
+  if (list.length < need) return false; // шахтёра не хватает — это не смена
+  if (cont && cont.store.getFreeCapacity(RESOURCE_ENERGY) === 0) return true;
+  if (!src || src.ticksToRegeneration === undefined) return false;
+  const rate = list.slice(0, need - 1).reduce((a, x) => a + x[1] * HARVEST_POWER, 0);
+  return rate * src.ticksToRegeneration >= src.energy;
+}
+
 function spawnRemote(room, spawn, make, fits, ri) {
   const num = spawn.memory.num;
   // Разведчик: одна часть MOVE, один на базу, когда есть что разведать или перепроверить
@@ -2430,7 +2442,7 @@ function spawnRemote(room, spawn, make, fits, ri) {
     }
   }
   for (const rn of colonyList(num)) {
-    const rm = remoteMem(rn), info = ri[rn] || { thieves: 0, claimers: [], miners: {}, lsets: 0 };
+    const rm = remoteMem(rn), info = ri[rn] || { thieves: 0, claimers: [], miners: {}, mw: {}, lsets: 0 };
     if (!rm.mode) continue;
     if (rm.mode === 2) {
       // Клеймер — заранее: спавн + дорога + запас
@@ -2445,7 +2457,10 @@ function spawnRemote(room, spawn, make, fits, ri) {
         const tr = remoteTravel(rm, spawn, s, rn, mBody);
         const lead = mBody.length * CREEP_SPAWN_TIME + tr;
         const ttls = (info.miners[s.id] || []).slice().sort((x, y) => y - x).slice(0, need);
-        if (ttls.length < need || ttls[ttls.length - 1] <= lead) { if (fits(mBody)) make(mBody, 'm', { role: 'miner', troom: rn, sid: s.id }); return true; }
+        if (ttls.length < need || ttls[ttls.length - 1] <= lead) {
+          if (ttls.length >= need && minerNoRush(src, cont, info.mw[s.id], need)) { if (fits(mBody)) { make(mBody, 'm', { role: 'miner', troom: rn, sid: s.id }); return true; } continue; } // смена не к спеху — очередь не держим
+          if (fits(mBody)) make(mBody, 'm', { role: 'miner', troom: rn, sid: s.id }); return true;
+        }
       }
       // Дальнобойщики
       if (rm.hs) {
