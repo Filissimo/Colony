@@ -912,28 +912,40 @@ function watchKind(rn) {
   if (!plans.length) return '';
   return plans.every(T => NB[T].ok && NB[T].ok[rn] === w.redT) ? 'orange' : 'red';
 }
+// Номер колонии у базы: по порядку назначения; пропала — следующие сдвигаются
+function colNum(rn) {
+  const p = REM[rn]; if (!p || !p.mode) return 0;
+  const list = Object.keys(REM).filter(x => REM[x].mode && REM[x].base === p.base)
+    .sort((a, b) => ((REM[a].ord || 0) - (REM[b].ord || 0)) || (a < b ? -1 : 1));
+  return list.indexOf(rn) + 1;
+}
+// Подпись комнаты: координаты, под ними — что это за комната и уровень (цветом её состояния); при отдалении слова сокращаются до буквы
 function roomLabel(rn, ox, oy, s) {
-  const p = REM[rn], nb = NB[rn], f = foundOf(rn);
-  let text = (alertOn(rn) ? '❗' : '') + rn + (nb ? ' · новая база ← ' + nb.base + ' · ' + (f ? FOUND_ST[f.st] || f.st : 'ждёт отправки') : p && p.mode ? ' · колония ' + p.base + ' · ' + colLevel(rn) : '');
-  const fs = Math.max(12, Math.min(16, s * 1.2));
+  const p = REM[rn], nb = NB[rn], b = ((live && live.stats && live.stats.bases) || []).find(x => x.room === rn);
+  const k = watchKind(rn) === 'red' ? 'red' : p && p.mode ? colKind(rn) : watchKind(rn) || (nb ? 'yellow' : '');
+  const kc = k === 'red' ? LOOK.enemy : k === 'orange' ? '#ffa04a' : k === 'green' ? '#5fd36f' : k ? LOOK.energy : LOOK.roomName;
+  const lines = [{ t: (alertOn(rn) ? '❗' : '') + rn, c: b ? '#7fa8ff' : kc }];
+  const en = !p && !nb && !b ? enemyOf(rn) : null;
+  if (b) lines.push({ t: 'База' + b.num, s: 'Б' + b.num, c: '#7fa8ff' }, { t: 'ур.' + (b.rcl || 0), c: '#7fa8ff' });
+  else if (nb) lines.push({ t: 'Новая база', s: 'Н.Б', c: kc });
+  else if (p && p.mode) {
+    const c = colOf(rn), lv = c && typeof c.st === 'number' ? c.st : 0;
+    lines.push({ t: 'Колония' + p.base + '.' + colNum(rn), s: 'К' + p.base + '.' + colNum(rn), c: kc }, { t: 'ур.' + lv, c: kc });
+  } else if (en) lines.push({ t: en.name, c: en.kind === 'base' ? '#ff6a5a' : '#ffa04a' });
+  const fs = Math.max(12, Math.min(16, s * 1.2)), room = 50 * s - 4, lh = fs + 6;
   ctx.font = '600 ' + fs + 'px Rubik, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
   // Не шире своей комнаты: иначе подпись налезает на соседнюю и нажатие открывает не ту
-  const room = 50 * s - 4;
-  if (ctx.measureText(text).width + 12 > room) { const keep = rn.length + (alertOn(rn) ? 2 : 0); while (text.length > keep && ctx.measureText(text + '…').width + 12 > room) text = text.slice(0, -1); if (text !== rn) text += '…'; }
-  const w = Math.min(ctx.measureText(text).width + 12, Math.max(room, ctx.measureText(rn).width + 12)), h = fs + 10;
-  ctx.fillStyle = 'rgba(13,15,16,.7)'; ctx.fillRect(ox + 2, oy + 2, w, h);
-  const k = watchKind(rn) === 'red' ? 'red' : p && p.mode ? colKind(rn) : watchKind(rn) || (nb ? 'yellow' : '');
-  ctx.fillStyle = k === 'red' ? LOOK.enemy : k === 'orange' ? '#ffa04a' : k === 'green' ? '#5fd36f' : k ? LOOK.energy : capitals().has(rn) ? '#7fa8ff' : LOOK.roomName; ctx.fillText(text, ox + 8, oy + 7);
-  labels.push({ rn, x: ox + 2, y: oy + 2, w, h });
-  // Ник чужого игрока — под названием комнаты
-  const en = !p && !nb ? enemyOf(rn) : null;
-  if (en) {
-    let nm = en.name; const fs2 = Math.max(11, fs - 2); ctx.font = '600 ' + fs2 + 'px Rubik, sans-serif';
-    while (nm.length > 1 && ctx.measureText(nm).width + 12 > room) nm = nm.slice(0, -1);
-    const w2 = ctx.measureText(nm).width + 12;
-    ctx.fillStyle = 'rgba(13,15,16,.7)'; ctx.fillRect(ox + 2, oy + 2 + h, w2, fs2 + 8);
-    ctx.fillStyle = en.kind === 'base' ? '#ff6a5a' : '#ffa04a'; ctx.fillText(nm, ox + 8, oy + 6 + h);
-  }
+  let w = 0;
+  lines.forEach((l, i) => {
+    if (l.s && ctx.measureText(l.t).width + 12 > room) l.t = l.s;
+    // Координаты не режем; ник и прочее — по ширине комнаты
+    if (i) while (l.t.length > 1 && ctx.measureText(l.t).width + 12 > Math.max(room, 30)) l.t = l.t.slice(0, -1);
+    l.w = ctx.measureText(l.t).width + 12; w = Math.max(w, l.w);
+  });
+  const H = lines.length * lh + 4;
+  ctx.fillStyle = 'rgba(13,15,16,.7)'; ctx.fillRect(ox + 2, oy + 2, w, H);
+  lines.forEach((l, i) => { ctx.fillStyle = l.c; ctx.fillText(l.t, ox + 8, oy + 5 + i * lh); });
+  labels.push({ rn, x: ox + 2, y: oy + 2, w, h: H });
 }
 function labelAt(e) {
   const r = cv.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
@@ -1220,7 +1232,8 @@ function openRoomMenu(l, e) {
       bases.map(x => '<option value="' + x.num + '"' + (x.num === p.base ? ' selected' : '') + '>База ' + x.num + ' · ' + esc(x.room) + '</option>').join('') +
       '</select><button id="rmMove">Перевести к этой базе</button></div>' : '';
     menu.innerHTML = '<b>' + esc(rn) + '</b>' + info + watchSection(rn) + move + '<div class="bar" style="margin-top:10px;flex-wrap:wrap">' + btn.join('') + '</div><div class="status" id="rmSt"></div>';
-    if ($('rmMove')) $('rmMove').addEventListener('click', () => { const nb = +$('rmBase').value; if (nb === p.base) return; p.base = nb; applyRem(rn); });
+    // Перевод: у новой базы колония становится последней по счёту (как будто та основала ещё одну)
+    if ($('rmMove')) $('rmMove').addEventListener('click', () => { const nb = +$('rmBase').value; if (nb === p.base) return; p.base = nb; p.ord = Math.max(0, ...Object.values(REM).map(q => q.ord || 0)) + 1; applyRem(rn); });
     $('nbGo').addEventListener('click', () => startPick(rn, p.base));
     bindWatch(rn);
     if ($('rmAck')) $('rmAck').addEventListener('click', () => { ACK[rn] = c.alert.start; store.set('colony.ack', ACK); menu.style.display = 'none'; draw(); renderStats(); });
