@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "47",
+ "major": "48",
  "fields": [
   {
    "g": "Рабочие",
@@ -245,6 +245,24 @@
    "max": 8
   },
   {
+   "g": "Пиксели",
+   "id": "pixelCpuMax",
+   "l": "Не делать пиксели, если средний расход CPU выше",
+   "h": "Средний расход CPU за последние тики (окно — ниже). Выше порога ведро не превращается в пиксель, а копится как запас.",
+   "d": 100,
+   "min": 0,
+   "max": 500
+  },
+  {
+   "g": "Пиксели",
+   "id": "pixelCpuWindow",
+   "l": "Среднее CPU считать за столько тиков",
+   "h": "Это же среднее показывается в «Сводке».",
+   "d": 100,
+   "min": 10,
+   "max": 1000
+  },
+  {
    "g": "Подбор энергии",
    "id": "lootRange",
    "l": "Идти за энергией, если до неё не больше, шагов",
@@ -486,7 +504,7 @@
   },
   {
    "t": "Общее",
-   "h": "<ul><li>Спавны нумеруются сами: первый — база 1. Номер понадобится для флажков вроде res1.</li><li>Карта и сводка пишутся в память раз в {mapEvery} тиков, расположение построек — сразу при изменении, прочность — раз в 100 тиков.</li><li><b>Ходьба.</b> Если цель в той же комнате, крип ищет путь только внутри неё и не ступает на клетки выхода у края — так не перескакивает в соседнюю комнату и не скачет через границу. Стоит на краю — сначала шаг вглубь. Если внутри комнаты пути нет совсем — идёт через соседние.</li><li><b>Пиксели.</b> Когда ведро CPU полное (10 000), код делает из него пиксель; пиксели копятся, не продаются. Время между пикселями — по настоящим часам; в «Сводке» среднее по последней тысяче и по последней сотне со стрелкой: зелёная ▲ — сотня быстрее, красная ▼ — медленнее. После пикселя ведро пустое — запаса CPU на тяжёлые тики нет, пока не накопится.</li></ul>"
+   "h": "<ul><li>Спавны нумеруются сами: первый — база 1. Номер понадобится для флажков вроде res1.</li><li>Карта и сводка пишутся в память раз в {mapEvery} тиков, расположение построек — сразу при изменении, прочность — раз в 100 тиков.</li><li><b>Ходьба.</b> Если цель в той же комнате, крип ищет путь только внутри неё и не ступает на клетки выхода у края — так не перескакивает в соседнюю комнату и не скачет через границу. Стоит на краю — сначала шаг вглубь. Если внутри комнаты пути нет совсем — идёт через соседние.</li><li><b>Пиксели.</b> Когда ведро CPU полное (10 000), код делает из него пиксель — если средний расход CPU за последние {pixelCpuWindow} тиков не выше {pixelCpuMax}; пиксели копятся, не продаются. Время между пикселями — по настоящим часам; в «Сводке» среднее по последней тысяче и по последней сотне со стрелкой: зелёная ▲ — сотня быстрее, красная ▼ — медленнее. После пикселя ведро пустое — запаса CPU на тяжёлые тики нет, пока не накопится.</li></ul>"
   }
  ]
 }
@@ -651,7 +669,12 @@ module.exports.loop = function () {
     if (!Memory.mapStaticT || Game.time - Memory.mapStaticT >= 100 || Memory.cfgVer !== CODE_VER) writeMapStatic();
     if (Game.time % CFG.mapEvery === 0) writeMap();
   }
+  // Расход CPU за тик — для среднего (последние pixelCpuWindow тиков)
+  const h = Memory.cpuH || (Memory.cpuH = []);
+  h.push(Math.round(Game.cpu.getUsed() * 10) / 10);
+  if (h.length > (CFG.pixelCpuWindow || 100)) h.splice(0, h.length - (CFG.pixelCpuWindow || 100));
 };
+function cpuAvg() { const h = Memory.cpuH || []; return h.length ? Math.round(h.reduce((a, b) => a + b, 0) / h.length * 10) / 10 : 0; }
 
 // ---------- Контейнеры комнаты (считаются раз в тик) ----------
 
@@ -2084,6 +2107,7 @@ function rebalance() {
 // Последние 1000 промежутков лежат в сегменте 3 (читается только в тик нового пикселя), средние — в Memory.px
 function pixelStep() {
   if (!Game.cpu.generatePixel || Game.cpu.bucket < PIXEL_CPU_COST) return;
+  if (cpuAvg() > CFG.pixelCpuMax) return; // средний расход CPU выше порога — ведро не трогаем
   if (Game.cpu.generatePixel() !== OK) return;
   const px = Memory.px || (Memory.px = { cnt: 0 }), now = Date.now();
   px.cnt++;
@@ -2534,7 +2558,7 @@ function makeStats() {
     ver: CODE_VER,
     me: anySpawn ? anySpawn.owner.username : '',
     gcl: Game.gcl.level, gclPct: Math.floor(Game.gcl.progress / Game.gcl.progressTotal * 100),
-    cpu: { used: Math.round(Game.cpu.getUsed() * 10) / 10, limit: Game.cpu.limit, bucket: Game.cpu.bucket },
+    cpu: { used: Math.round(Game.cpu.getUsed() * 10) / 10, limit: Game.cpu.limit, bucket: Game.cpu.bucket, avg: cpuAvg(), avgN: (Memory.cpuH || []).length },
     px: { have: (Game.resources && Game.resources[PIXEL]) || 0, made: (Memory.px && Memory.px.cnt) || 0, a1000: Memory.px && Memory.px.a1000, a100: Memory.px && Memory.px.a100, n: (Memory.px && Memory.px.n) || 0, last: Memory.px && Memory.px.last },
     creeps: total, bases: bases
   };
