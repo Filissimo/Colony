@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "52",
+ "major": "53",
  "fields": [
   {
    "g": "Рабочие",
@@ -504,7 +504,7 @@
   },
   {
    "t": "Общее",
-   "h": "<ul><li>Спавны нумеруются сами: первый — база 1. Номер понадобится для флажков вроде res1.</li><li>Карта и сводка пишутся в память раз в {mapEvery} тиков, расположение построек — сразу при изменении, прочность — раз в 100 тиков.</li><li><b>Ходьба.</b> Если цель в той же комнате, крип ищет путь только внутри неё и не ступает на клетки выхода у края — так не перескакивает в соседнюю комнату и не скачет через границу. Стоит на краю — сначала шаг вглубь. Если внутри комнаты пути нет совсем — идёт через соседние.</li><li><b>Пиксели.</b> Когда ведро CPU полное (10 000), код делает из него пиксель — если средний расход CPU за последние {pixelCpuWindow} тиков не выше {pixelCpuMax}; пиксели копятся, не продаются. Время между пикселями — по настоящим часам; в «Сводке» среднее по последней тысяче и по последней сотне со стрелкой: зелёная ▲ — сотня быстрее, красная ▼ — медленнее. После пикселя ведро пустое — запаса CPU на тяжёлые тики нет, пока не накопится.</li></ul>"
+   "h": "<ul><li>Спавны нумеруются сами: первый — база 1. Номер понадобится для флажков вроде res1.</li><li>Карта и сводка пишутся в память раз в {mapEvery} тиков, расположение построек — сразу при изменении, прочность — раз в 100 тиков.</li><li><b>Ходьба.</b> Если цель в той же комнате, крип ищет путь только внутри неё и не ступает на клетки выхода у края — так не перескакивает в соседнюю комнату и не скачет через границу. Стоит на краю — сначала шаг вглубь. Если внутри комнаты пути нет совсем — идёт через соседние.</li><li><b>Пиксели.</b> Когда ведро CPU полное (10 000), код делает из него пиксель — если средний расход CPU за последние {pixelCpuWindow} тиков не выше {pixelCpuMax}; пиксели копятся, не продаются. Время между пикселями — по настоящим часам; в «Сводке» среднее по последней тысяче и по последней сотне со стрелкой: зелёная ▲ — сотня быстрее, красная ▼ — медленнее. После пикселя ведро пустое — запаса CPU на тяжёлые тики нет, пока не накопится.</li><li><b>Респавн</b> делаешь в игре. Код замечает его (ни одной прежней нашей комнаты, но есть новая) и очищает память колоний: этапы, красные комнаты, данные старых комнат, номера баз. Настройки, пиксели и среднее CPU остаются. Старые планы колоний и новых баз код не выполняет, пока сайт не пришлёт настройки после респавна; сайт сам убирает их из своего списка и предупреждает.</li></ul>"
   }
  ]
 }
@@ -565,6 +565,7 @@ module.exports.loop = function () {
     Memory.colonyVer = MEM_VER;
   }
   if (!Memory.rooms) Memory.rooms = {};
+  checkRespawn();
   if (Game.time % 20 === 0) {
     for (const name in Memory.creeps) if (!Game.creeps[name]) delete Memory.creeps[name];
   }
@@ -867,7 +868,7 @@ function workNeed(room, num) {
 
 // Сколько исследователей у базы: своё число, если задано на сайте, иначе общее
 function researchersFor(num) {
-  const own = CFG.researchersByBase && CFG.researchersByBase[num];
+  const own = plansOk() && CFG.researchersByBase && CFG.researchersByBase[num];
   return own === undefined ? CFG.researchers : own;
 }
 
@@ -1740,7 +1741,24 @@ function remoteMem(rn) {
   if (!Memory.remotes) Memory.remotes = {};
   return Memory.remotes[rn] || (Memory.remotes[rn] = {});
 }
-function remotePlans() { return CFG.remotes || {}; }
+// Планы с сайта действуют, только если они сделаны после последнего респавна (CFG.epoch === Memory.epoch)
+function plansOk() { return !Memory.epoch || CFG.epoch === Memory.epoch; }
+function remotePlans() { return plansOk() ? CFG.remotes || {} : {}; }
+// ---------- Респавн: ни одной прежней нашей комнаты, но есть новая — начинаем с чистой памяти колонии ----------
+function checkRespawn() {
+  const cur = Object.values(Game.rooms).filter(r => r.controller && r.controller.my).map(r => r.name);
+  if (!cur.length) return; // между респавном и новым спавном комнат нет — ждём
+  const old = Memory.owned || [];
+  if (old.length && !cur.some(r => old.includes(r))) {
+    // Настройки, пиксели и среднее CPU остаются; всё про старые комнаты и номера баз — нет
+    for (const k of ['remotes', 'founds', 'watch', 'rooms', 'spawns', 'spawnNext', 'mapStaticT', 'cfgVer', 'stats']) delete Memory[k];
+    Memory.rooms = {};
+    Memory.epoch = Game.time;
+    for (const n in Game.spawns) Game.spawns[n].memory = {};
+    console.log('Колония: респавн замечен, память колоний очищена, эпоха ' + Game.time);
+  }
+  Memory.owned = cur;
+}
 function baseRoomOf(num) {
   for (const n in Game.spawns) if (Game.spawns[n].memory.num === num) return Game.spawns[n].room;
   return null;
@@ -1841,14 +1859,14 @@ function activeSites(room) {
 // ---------- Новая база: разведка пути, клеймер, строители спавна ----------
 // План (CFG.newBases[T]): { base, x, y — клетка спавна, ok: { комната: redT — «всё равно основать» }, retry: failT }
 // Память (Memory.founds[T]): route — комнаты пути (с T), stage: scout | red | gcl | cap | ready | claim | fail | build | done
-function foundPlan(T) { const p = (CFG.newBases || {})[T]; return p && p.base ? p : null; }
-function foundList(num) { return Object.keys(CFG.newBases || {}).filter(T => { const p = foundPlan(T); return p && p.base === num; }); }
+function foundPlan(T) { const p = plansOk() && (CFG.newBases || {})[T]; return p && p.base ? p : null; }
+function foundList(num) { return plansOk() ? Object.keys(CFG.newBases || {}).filter(T => { const p = foundPlan(T); return p && p.base === num; }) : []; }
 function foundMem(T) { if (!Memory.founds) Memory.founds = {}; return Memory.founds[T] || (Memory.founds[T] = {}); }
 function watchMem(rn) { if (!Memory.watch) Memory.watch = {}; return Memory.watch[rn] || (Memory.watch[rn] = {}); }
 function updateFounds() {
   if (Memory.founds) for (const T in Memory.founds) if (!foundPlan(T)) delete Memory.founds[T];
   const routes = new Set();
-  for (const T of Object.keys(CFG.newBases || {})) {
+  for (const T of plansOk() ? Object.keys(CFG.newBases || {}) : []) {
     const plan = foundPlan(T); if (!plan) continue;
     const fm = foundMem(T), home = baseRoomOf(plan.base);
     const room = Game.rooms[T], mine = room && room.controller && room.controller.my;
@@ -2668,7 +2686,7 @@ function writeMap() {
   for (const rn in Memory.watch || {}) { const w = Memory.watch[rn]; if (w.redT) watch[rn] = { redT: w.redT, hostile: w.hostile || null }; }
   const balert = {};
   for (const rn in Memory.rooms) { const a = Memory.rooms[rn].alert; if (a && Game.time - a.t <= 3000) balert[rn] = a; }
-  saveSegment(1, { t: Game.time, at: Date.now(), staticT: Memory.mapStaticT, stats: makeStats(), rooms: rooms, col: col, found: found, watch: watch, balert: balert });
+  saveSegment(1, { epoch: Memory.epoch || 0, t: Game.time, at: Date.now(), staticT: Memory.mapStaticT, stats: makeStats(), rooms: rooms, col: col, found: found, watch: watch, balert: balert });
 }
 
 function writeMapStatic() {

@@ -352,6 +352,7 @@ function rev() {
 // если здесь нет своих неотправленных правок — молча берём настройки из игры; если есть — спрашиваем.
 function syncFromGame() {
   if (!stat || !stat.cfg || !stat.ver || !F.length) return;
+  if (EPOCH && stat.cfg.epoch !== EPOCH) return; // в игре ещё настройки до респавна
   const [gMaj, gMin] = String(stat.ver).split('.'), r = rev();
   if (gMaj !== VER || +gMin <= r.minor) return; // своя отправка ещё не дошла или в игре старее
   const dirty = r.cfg !== null && r.cfg !== JSON.stringify(cfgFull());
@@ -364,9 +365,24 @@ function syncFromGame() {
   $('syncTake').addEventListener('click', () => { takeGame(); bar.style.display = 'none'; });
   $('syncKeep').addEventListener('click', () => { store.set('colony.syncSkip', stat.ver); bar.style.display = 'none'; });
 }
+// Был респавн: старые колонии, новые базы и исследователи по базам больше не нужны; карта — от новой базы
+function checkEpoch() {
+  const e = live.epoch || 0;
+  if (EPOCH === e) return;
+  if (EPOCH === null && !e) { EPOCH = 0; store.set('colony.epoch', 0); return; }
+  EPOCH = e; store.set('colony.epoch', e);
+  if (!e) return;
+  REM = {}; NB = {}; RES = {}; ACK = {};
+  store.set('colony.remotes', REM); store.set('colony.newBases', NB); store.set('colony.resByBase', RES); store.set('colony.ack', ACK);
+  fitted = false;
+  build(); renderResCtl(); showAge();
+  const bar = $('syncBar');
+  if (bar) { bar.style.display = 'block'; bar.innerHTML = 'Был респавн: старые колонии и новые базы сброшены. Настройки остались. Отправь код в игру, когда назначишь новые колонии. <button id="epOk">Понятно</button>'; $('epOk').addEventListener('click', () => { bar.style.display = 'none'; }); }
+}
 function takeGame() {
   const g = stat.cfg, [, gMin] = String(stat.ver).split('.');
   for (const f of F) if (f.id in g) S[f.id] = g[f.id];
+  if (g.epoch !== undefined) { EPOCH = g.epoch; store.set('colony.epoch', EPOCH); }
   REM = JSON.parse(JSON.stringify(g.remotes || {})); RES = JSON.parse(JSON.stringify(g.researchersByBase || {})); NB = JSON.parse(JSON.stringify(g.newBases || {}));
   save(); store.set('colony.remotes', REM); store.set('colony.resByBase', RES); store.set('colony.newBases', NB);
   store.set('colony.rev', { major: VER, minor: +gMin, cfg: JSON.stringify(cfgFull()) });
@@ -380,7 +396,9 @@ Object.keys(REM).forEach((rn, i) => { const p = REM[rn]; if (!p.mode) { delete R
 let RES = store.get('colony.resByBase', {});
 // Новые базы: { W1N1: { base, x, y — клетка спавна, ok: { комната: redT }, retry } }
 let NB = store.get('colony.newBases', {}); // своё число исследователей у каждой базы
-const cfgFull = () => Object.assign({}, S, { remotes: REM, researchersByBase: RES, newBases: NB });
+// Эпоха — номер тика последнего респавна; планы колоний и баз в игре действуют только с той же эпохой
+let EPOCH = store.get('colony.epoch', null);
+const cfgFull = () => Object.assign({}, S, { remotes: REM, researchersByBase: RES, newBases: NB }, EPOCH ? { epoch: EPOCH } : {});
 function pendingVer() {
   const r = rev(), cur = JSON.stringify(cfgFull());
   return VER + '.' + (r.cfg !== null && r.cfg !== cur ? r.minor + 1 : r.minor);
@@ -629,6 +647,7 @@ async function poll() {
     if (d.error) throw new Error(d.error);
     if (!d.live) throw new Error('Данных карты пока нет. Проверь, что в игре стоит код версии 5 или новее.');
     trackDirs(d.live); live = d.live; stat = d.stat; lastErr = ''; me = (live.stats && live.stats.me) || '';
+    checkEpoch();
     syncFromGame();
     queueLoads();
     if (!fitted) fit();
