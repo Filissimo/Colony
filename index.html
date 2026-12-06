@@ -292,11 +292,25 @@ const store = {
 
 // ---------- Вкладки ----------
 const tabs = document.querySelectorAll('.tabs button');
+// Вкладки, листаемые вбок: выбранная — по центру (у краёв прокрутка сама упрётся в начало или конец).
+// Список пересобран — сначала возвращаем прежнюю прокрутку, и центрируем только если выбор сменился.
+const TAB_SEL = {};
+function centerTab(bar, key, prev) {
+  const sel = bar.querySelector('[aria-selected=true]'); if (!sel) return;
+  if (!bar.clientWidth) { if (prev !== undefined) bar.scrollLeft = prev; return; } // вкладка скрыта — отцентрируем, когда покажут
+  const was = TAB_SEL[key]; TAB_SEL[key] = sel.textContent;
+  if (prev !== undefined) bar.scrollLeft = prev;
+  if (was === sel.textContent && prev !== undefined) return;
+  const br = bar.getBoundingClientRect(), sr = sel.getBoundingClientRect();
+  bar.scrollTo({ left: bar.scrollLeft + (sr.left - br.left) - (bar.clientWidth - sr.width) / 2, behavior: was === undefined ? 'auto' : 'smooth' });
+}
 function openTab(t) {
   tabs.forEach(b => b.setAttribute('aria-selected', b.dataset.t === t));
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === 'p-' + t));
   store.set('colony.tab', t);
   if (t === 'map') resize();
+  centerTab(document.querySelector('.tabs'), 'top');
+  if (t === 'stats' && typeof renderStats === 'function') renderStats();
 }
 document.querySelector('.tabs').addEventListener('click', e => { const b = e.target.closest('button[data-t]'); if (b) openTab(b.dataset.t); });
 
@@ -340,7 +354,9 @@ let subTab = store.get('colony.subtab', '');
 function renderForm() {
   const groups = [...new Set(F.map(f => f.g))];
   if (!groups.includes(subTab)) subTab = groups[0];
+  const sp = $('subtabs').scrollLeft;
   $('subtabs').innerHTML = groups.map(g => '<button role="tab" data-g="' + g + '" aria-selected="' + (g === subTab) + '">' + g + '</button>').join('');
+  centerTab($('subtabs'), 'set', sp);
   $('groups').innerHTML = [subTab].map(g => '<div class="grp"><h3>' + g + '</h3>' + F.filter(f => f.g === g).map(f =>
     '<div class="row"><div><label for="f-' + f.id + '">' + f.l + '</label><small>' + f.h + '</small></div>' +
     (f.b ? '<input type="checkbox" id="f-' + f.id + '"' + (S[f.id] ? ' checked' : '') + '>'
@@ -1670,7 +1686,8 @@ function renderStats() {
     bt.addEventListener('click', () => { store.set('colony.baseTab', k); renderStats(); });
     bar.append(bt);
   }
-  $('statTabs').textContent = ''; $('statTabs').append(bar);
+  const prevSc = [...$('statTabs').querySelectorAll('.subtabs')].map(x => x.scrollLeft);
+  $('statTabs').textContent = ''; $('statTabs').append(bar); centerTab(bar, 'st0', prevSc[0]);
   $('tiles').style.display = cur === 'g' ? '' : 'none';
   if (cur === 'g') return;
   if (cur[0] === 'n') { bases.append(newBaseCard(cur.slice(1))); return; }
@@ -1687,7 +1704,7 @@ function renderStats() {
       bt.addEventListener('click', () => { const o = store.get('colony.roomTab', {}); o[b.num] = k; store.set('colony.roomTab', o); renderStats(); });
       rbar.append(bt);
     }
-    $('statTabs').append(rbar);
+    $('statTabs').append(rbar); centerTab(rbar, 'st1:' + b.num, prevSc[1]);
     const box = el('section', 'base');
     if (rc === 'h') {
     const hd = el('h3'); hd.append(miniMap(b, b.room), document.createTextNode((alertOn(b.room) ? '❗ ' : '') + 'Хаб ' + b.num + ' · ' + b.room));
