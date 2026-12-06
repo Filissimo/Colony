@@ -118,6 +118,7 @@
   .meter .lab span:last-child{white-space:nowrap}
   .mbar{height:10px;background:#101213;border-radius:6px;overflow:hidden;margin-top:4px}
   .mbar i{display:block;height:100%;background:var(--energy)}
+  .mbar.thin{height:4px;border-radius:2px;margin-top:3px}
   .facts{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px}
   .colony{border-left:3px solid #ffd23c;padding:4px 0 4px 10px;margin-top:10px}.colony .sub{color:var(--mute);font-size:14px;margin:2px 0 0}.colony .warn{color:#ffa04a;font-size:14px}
   .base > .warn{color:#ff8a7a;font-size:14px;margin:6px 0}
@@ -1555,7 +1556,7 @@ function renderSources(list, box) {
       now.append(mk);
     }
     lab.append(el('span', '', 'Источник ' + so[0] + ',' + so[1] + ': упущено ' + st[2] + ', простой ' + st[3] + ' т. (циклов: ' + st[4] + ')'), now);
-    const bar = el('div', 'mbar'), fill = el('i'); fill.style.width = Math.min(100, st[0] / st[1] * 100) + '%'; bar.append(fill);
+    const bar = el('div', 'mbar thin'), fill = el('i'); fill.style.width = Math.min(100, st[0] / st[1] * 100) + '%'; bar.append(fill);
     row.append(lab, bar); box.append(row);
   }
 }
