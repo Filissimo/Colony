@@ -127,10 +127,7 @@
 <section class="panel" id="p-stats"><div class="wrap page">
   <h2>Сводка</h2>
   <p class="lead" id="statSt">Жду данных…</p>
-  <div class="bar" id="resCtl" style="margin:0 0 18px;display:none">
-    <span>Исследователи: число задаётся в карточке каждой базы.</span>
-    <button class="go" id="resSend">Отправить в игру</button><span class="status" id="resSt"></span>
-  </div>
+  <div id="statTabs"></div>
   <div class="tiles" id="tiles"></div>
   <div id="bases"></div>
 </div></section>
@@ -409,6 +406,7 @@ function commitVer() {
   r.cfg = cur; store.set('colony.rev', r); build(); showAge();
 }
 function build() {
+  setTimeout(showAge, 0);
   const v = pendingVer();
   $('verNow').textContent = v;
   if (!TPL) return;
@@ -428,16 +426,12 @@ $('subtabs').addEventListener('click', e => { const b = e.target.closest('button
 // ---------- Исследователи прямо из «Сводки» ----------
 // Своё число исследователей у каждой базы: { номер базы: число }
 function resFor(num) { return RES[num] === undefined ? S.researchers : RES[num]; }
-function renderResCtl() {
-  $('resCtl').style.display = F.some(x => x.id === 'researchers') ? 'flex' : 'none';
-}
+function renderResCtl() {}
 function setResearchers(num, d) {
   const f = F.find(x => x.id === 'researchers'); if (!f) return;
   RES[num] = Math.min(f.max, Math.max(f.min, resFor(num) + d));
   store.set('colony.resByBase', RES); build(); renderStats();
-  $('resSt').textContent = 'Не забудь отправить в игру';
 }
-$('resSend').addEventListener('click', () => sendToGame($('resSt')));
 
 // ---------- Загрузка colony.js ----------
 async function loadColony() {
@@ -667,7 +661,9 @@ function showAge() {
   const inGame = (live.stats && live.stats.ver) || '5 или старше', want = pendingVer();
   const old = inGame !== want;
   setStatus('Тик ' + live.t + ' · ' + (sec < 90 ? sec + ' с' : Math.round(sec / 60) + ' мин') + ' назад · в игре версия ' + inGame +
-    (old ? ', на сайте ' + want + ' — отправь код' : ''), old);
+    (old ? ', на сайте ' + want + ' — отправь код во вкладке «Код»' : ''), old);
+  // Точка на вкладке «Код»: есть что отправить
+  const ct = document.querySelector('button[data-t=code]'); if (ct) ct.textContent = old ? 'Код •' : 'Код';
 }
 // Комнаты с обзором (есть данные из игры)
 function dataRooms() {
@@ -1186,7 +1182,7 @@ function openRoomMenu(l, e) {
   else if (!(REM[rn] && REM[rn].mode)) {
     menu.innerHTML = '<b>' + esc(rn) + '</b>' + watchSection(rn) +
       '<label class="rmL">База</label><select id="rmBase">' + bases.map(b => '<option value="' + b.num + '">База ' + b.num + ' · ' + esc(b.room) + '</option>').join('') + '</select>' +
-      '<div class="bar" style="margin-top:10px;flex-wrap:wrap"><button class="go" id="rmGo">Колония — отправить в игру</button><button id="nbGo">Основать базу</button><button id="rmClose">Отмена</button></div><div class="status" id="rmSt"></div>';
+      '<div class="bar" style="margin-top:10px;flex-wrap:wrap"><button class="go" id="rmGo">Сделать колонией</button><button id="nbGo">Основать базу</button><button id="rmClose">Отмена</button></div><div class="status" id="rmSt"></div>';
     $('rmGo').addEventListener('click', () => {
       const ord = Math.max(0, ...Object.values(REM).map(q => q.ord || 0)) + 1;
       REM[rn] = { base: +$('rmBase').value, mode: 1, ord: ord }; applyRem(rn);
@@ -1257,9 +1253,11 @@ function bindWatch(rn) {
   if ($('wOk')) $('wOk').addEventListener('click', () => { for (const T of watchPlans(rn)) { NB[T].ok = Object.assign({}, NB[T].ok || {}, { [rn]: w.redT }); } applyNB(); });
   if ($('wDrop')) $('wDrop').addEventListener('click', () => { for (const T of watchPlans(rn)) delete NB[T]; applyNB(); });
 }
-async function applyNB() {
-  store.set('colony.newBases', NB); build(); draw();
-  if (await sendToGame($('rmSt'))) setTimeout(() => { menu.style.display = 'none'; }, 1500);
+// Изменения с карты только сохраняются; в игру — всегда из вкладки «Код»
+const SEND_HINT = 'Сохранено. В игру — во вкладке «Код» → «Отправить в игру»';
+function applyNB() {
+  store.set('colony.newBases', NB); build(); draw(); renderStats();
+  menu.style.display = 'none'; $('mapSt').textContent = SEND_HINT;
 }
 // Выбор клетки спавна: меню закрывается, следующее нажатие в этой комнате ставит клетку
 let pick = null;
@@ -1276,12 +1274,11 @@ async function pickTap(e) {
   const old = NB[p.rn] || {};
   NB[p.rn] = Object.assign({}, old, { base: p.base, x, y });
   store.set('colony.newBases', NB); build(); draw();
-  $('mapSt').textContent = 'Спавн новой базы: ' + p.rn + ' ' + x + ',' + y;
-  await sendToGame($('mapSt'));
+  $('mapSt').textContent = 'Спавн новой базы: ' + p.rn + ' ' + x + ',' + y + '. ' + SEND_HINT;
 }
-async function applyRem(rn) {
-  store.set('colony.remotes', REM); build(); draw();
-  if (await sendToGame($('rmSt'))) setTimeout(() => { menu.style.display = 'none'; }, 1500);
+function applyRem(rn) {
+  store.set('colony.remotes', REM); build(); draw(); renderStats();
+  menu.style.display = 'none'; $('mapSt').textContent = SEND_HINT;
 }
 
 // ---------- Подсказки ----------
@@ -1475,9 +1472,9 @@ function renderStats() {
     }
   }
   const bases = $('bases'); bases.textContent = '';
-  // Вкладки: каждая база и каждая новая база, которую основывают
+  // Вкладки: общие сведения, каждая база и каждая новая база, которую основывают
   const caps = new Set(s.bases.map(b => b.room));
-  const tabs = s.bases.map(b => ['b' + b.num, 'База ' + b.num + ' · ' + b.room])
+  const tabs = [['g', 'Общие сведения']].concat(s.bases.map(b => ['b' + b.num, 'База ' + b.num + ' · ' + b.room]))
     .concat(Object.keys(NB).filter(T => !caps.has(T)).map(T => ['n' + T, 'Новая база · ' + T]));
   let cur = store.get('colony.baseTab', '');
   if (!tabs.some(t => t[0] === cur)) cur = tabs.length ? tabs[0][0] : '';
@@ -1487,7 +1484,9 @@ function renderStats() {
     bt.addEventListener('click', () => { store.set('colony.baseTab', k); renderStats(); });
     bar.append(bt);
   }
-  if (tabs.length) bases.append(bar);
+  $('statTabs').textContent = ''; $('statTabs').append(bar);
+  $('tiles').style.display = cur === 'g' ? '' : 'none';
+  if (cur === 'g') return;
   if (cur[0] === 'n') { bases.append(newBaseCard(cur.slice(1))); return; }
   for (const b of s.bases) {
     if ('b' + b.num !== cur) continue;
