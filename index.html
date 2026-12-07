@@ -132,7 +132,8 @@
   .base > .warn{color:#ff8a7a;font-size:14px;margin:6px 0}
   .facts div{white-space:nowrap;max-width:100%}
   .crew{border:1px solid var(--line);background:rgba(255,255,255,.04);border-radius:8px;padding:8px 10px;margin:8px 0}.facts div.wide{white-space:normal;flex-basis:100%}.facts em{font-style:normal;color:var(--mute)}
-  .crew>div{flex-basis:100%;white-space:normal}.facts.crew{gap:6px 18px}
+  .crew>div{flex-basis:100%;white-space:normal}
+  .meter.cy{margin:0 0 12px}.facts.crew{gap:6px 18px}
 </style>
 <section class="panel" id="p-stats"><div class="wrap page">
   <h2>Сводка</h2>
@@ -1587,6 +1588,26 @@ function renderSources(list, box) {
     row.append(lab, bar); box.append(row);
   }
 }
+// Добыча кластера: сумма по источникам хаба и узлов с полным циклом — сколько в тик из скольких возможных,
+// «было» — та же сумма, где каждый источник взят по своему прошлому циклу (у кого прошлого нет — по текущему)
+function clusterYield(b) {
+  const all = (b.sources || []).concat(...(b.colonies || []).map(c => c.src || []));
+  const ok = all.filter(so => so[6]);
+  const row = el('div', 'meter cy');
+  if (!ok.length) { row.append(el('div', 'lab', 'Добыча кластера: пока нет полного цикла ни у одного источника')); return row; }
+  const now = ok.reduce((a, so) => a + so[2], 0), cap = ok.reduce((a, so) => a + so[3], 0);
+  const was = ok.reduce((a, so) => a + (so[7] !== null && so[7] !== undefined ? so[7] : so[2]), 0);
+  const lab = el('div', 'lab'), v = el('span', '', num2(now) + ' из ' + num2(cap) + ' в тик'), mk = el('b');
+  mk.style.marginLeft = '6px';
+  const d = Math.round((now - was) * 100);
+  if (d > 0) { mk.textContent = '▲ было ' + num2(was); mk.style.color = '#5fd36f'; }
+  else if (d < 0) { mk.textContent = '▼ было ' + num2(was); mk.style.color = '#ff5a4a'; }
+  else { mk.textContent = '='; mk.style.color = 'var(--mute)'; mk.title = 'не изменилась'; }
+  v.append(mk);
+  lab.append(el('span', '', 'Добыча кластера (' + Math.round(now / cap * 100) + '%)' + (ok.length < all.length ? ', без полного цикла ещё ' + (all.length - ok.length) + ' ист.' : '')), v);
+  const bar = el('div', 'mbar'), fill = el('i'); fill.style.width = Math.min(100, now / cap * 100) + '%'; bar.append(fill);
+  row.append(lab, bar); return row;
+}
 // Мини-карта 5×5 вокруг базы. На карточке базы: база ярко-зелёная, её колонии — тёмные в цвет состояния,
 // красные комнаты пути новой базы — тёмно-красные. На карточке колонии: эта колония жёлтая, база тёмно-зелёная, другие её колонии серые.
 // Комнаты других баз — ещё темнее: база зелёная, колонии серые. Остальное — чёрное.
@@ -1721,7 +1742,7 @@ function renderStatsInner() {
       bt.addEventListener('click', () => { const o = store.get('colony.roomTab', {}); o[b.num] = k; store.set('colony.roomTab', o); renderStats(); });
       rbar.append(bt);
     }
-    $('statTabs').append(rbar); centerTab(rbar, 'st1:' + b.num, prevSc[1]);
+    $('statTabs').append(clusterYield(b), rbar); centerTab(rbar, 'st1:' + b.num, prevSc[1]);
     const box = el('section', 'base');
     if (rc === 'h') {
     const hd = el('h3'); hd.append(miniMap(b, b.room), document.createTextNode((alertOn(b.room) ? '❗ ' : '') + 'Хаб ' + b.num + ' · ' + b.room));
