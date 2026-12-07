@@ -132,6 +132,7 @@
   .base > .warn{color:#ff8a7a;font-size:14px;margin:6px 0}
   .facts div{white-space:nowrap;max-width:100%}
   .crew{border:1px solid var(--line);background:rgba(255,255,255,.04);border-radius:8px;padding:8px 10px;margin:8px 0}.facts div.wide{white-space:normal;flex-basis:100%}.facts em{font-style:normal;color:var(--mute)}
+  .crew>div{flex-basis:100%;white-space:normal}.facts.crew{gap:6px 18px}
 </style>
 <section class="panel" id="p-stats"><div class="wrap page">
   <h2>Сводка</h2>
@@ -1755,7 +1756,7 @@ function renderStats() {
       const parts = Object.keys(c.roles).filter(r => !(r === 'lhauler' && c.lSizes)).map(r => esc((ROLES_PL[r] || r) + ': ' + c.roles[r] + (r === 'courier' && c.tTr ? '/' + c.tn : '')) + (r === 'courier' ? trendHtml(c.tTr) : ''));
       if (c.tTr && !c.roles.courier) parts.push('Курьеры: 0/' + c.tn + trendHtml(c.tTr));
       if (c.lSizes && (Object.keys(c.lSizes).length || c.lNorm)) parts.push(esc('Дальнобойщики: ' + sizesLine(c.lSizes, c.lNorm)) + trendHtml(c.lTr));
-      if (parts.length) { const cr = el('div', 'sub crew'); cr.innerHTML = parts.join(' · '); d.append(cr); }
+      if (parts.length) { const cr = el('div', 'sub crew'); cr.innerHTML = parts.map(x => '<div>' + x + '</div>').join(''); d.append(cr); }
       const ca = colOf(c.room);
       if (ca && ca.alert) d.append(el('div', 'warn', (alertOn(c.room) ? '❗ ' : '') + 'Враги в узле: видели ' + ago(live.t - ca.alert.t, ca.alert.at)));
       if (c.seen !== null && c.redT) d.append(el('div', 'warn', 'Врага видели ' + ago(c.seen, c.seenAt) + (k === 'orange' && c.cour !== null ? ', курьеры работают уже ' + c.cour + ' тиков' : '')));
