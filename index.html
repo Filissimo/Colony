@@ -1656,7 +1656,16 @@ function sizesLine(sizes, norm) {
   if (norm) { const d = sum - norm; v += ' · норма ' + norm + (d > 0 ? ' (больше\u00a0на\u00a0' + d + ')' : d < 0 ? ' (меньше\u00a0на\u00a0' + (-d) + ')' : ' (ровно)'); }
   return v;
 }
+// Перерисовка сводки не сбивает прокрутку: на время пересборки держим высоту страницы, потом возвращаем позицию
 function renderStats() {
+  const pnl = $('p-stats'), y = window.scrollY;
+  pnl.style.minHeight = pnl.offsetHeight + 'px';
+  try { renderStatsInner(); } finally {
+    pnl.style.minHeight = '';
+    if (window.scrollY !== y) window.scrollTo(0, y);
+  }
+}
+function renderStatsInner() {
   const s = live && live.stats; if (!s) return;
   const tiles = $('tiles'); tiles.textContent = '';
   const tile = (big, small) => { const t = el('div', 'tile'); t.append(el('b', '', big), el('span', '', small)); tiles.append(t); };
