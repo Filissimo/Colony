@@ -1567,14 +1567,13 @@ function meter(label, a, b, kind) {
   if (kind === 'cont' || kind === 'stor') { lab.className = 'lab in'; bar.append(lab); m.append(bar); } else m.append(lab, bar);
   return m;
 }
-// Изменение добычи: ▲ +0,12 / ▼ −0,12 / = ; прошлое значение — во всплывающей подсказке
+// Изменение добычи: ▲ +0,12 / ▼ −0,12 / =
 function deltaMark(now, was) {
   const d = Math.round((now - was) * 100), mk = el('b');
   mk.style.marginLeft = '6px';
   if (d > 0) { mk.textContent = '▲ +' + num2(d / 100); mk.style.color = '#5fd36f'; }
   else if (d < 0) { mk.textContent = '▼ −' + num2(-d / 100); mk.style.color = '#ff5a4a'; }
   else { mk.textContent = '='; mk.style.color = 'var(--mute)'; }
-  mk.title = d ? 'было ' + num2(was) : 'не изменилась';
   return mk;
 }
 // Источники: добыча за цикл и полоска — одинаково у базы и у колоний
