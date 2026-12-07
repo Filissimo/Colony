@@ -1567,6 +1567,16 @@ function meter(label, a, b, kind) {
   if (kind === 'cont' || kind === 'stor') { lab.className = 'lab in'; bar.append(lab); m.append(bar); } else m.append(lab, bar);
   return m;
 }
+// Изменение добычи: ▲ +0,12 / ▼ −0,12 / = ; прошлое значение — во всплывающей подсказке
+function deltaMark(now, was) {
+  const d = Math.round((now - was) * 100), mk = el('b');
+  mk.style.marginLeft = '6px';
+  if (d > 0) { mk.textContent = '▲ +' + num2(d / 100); mk.style.color = '#5fd36f'; }
+  else if (d < 0) { mk.textContent = '▼ −' + num2(-d / 100); mk.style.color = '#ff5a4a'; }
+  else { mk.textContent = '='; mk.style.color = 'var(--mute)'; }
+  mk.title = d ? 'было ' + num2(was) : 'не изменилась';
+  return mk;
+}
 // Источники: добыча за цикл и полоска — одинаково у базы и у колоний
 function renderSources(list, box) {
   for (const so of list || []) {
@@ -1576,12 +1586,7 @@ function renderSources(list, box) {
     // Добыча и как она изменилась после последнего цикла
     const now = el('span', '', num2(st[0]) + ' из ' + num2(st[1]));
     if (st[5] !== null && st[5] !== undefined) {
-      const d = Math.round((st[0] - st[5]) * 100), mk = el('b');
-      mk.style.marginLeft = '6px';
-      if (d > 0) { mk.textContent = '▲ было ' + num2(st[5]); mk.style.color = '#5fd36f'; }
-      else if (d < 0) { mk.textContent = '▼ было ' + num2(st[5]); mk.style.color = '#ff5a4a'; }
-      else { mk.textContent = '='; mk.style.color = 'var(--mute)'; mk.title = 'не изменилась'; }
-      now.append(mk);
+      now.append(deltaMark(st[0], st[5]));
     }
     lab.append(el('span', '', 'Источник ' + so[0] + ',' + so[1] + ': упущено ' + st[2] + ', простой ' + st[3] + ' т. (циклов: ' + st[4] + ')'), now);
     const bar = el('div', 'mbar thin'), fill = el('i'); fill.style.width = Math.min(100, st[0] / st[1] * 100) + '%'; bar.append(fill);
@@ -1589,7 +1594,7 @@ function renderSources(list, box) {
   }
 }
 // Добыча кластера: сумма по источникам хаба и узлов с полным циклом — сколько в тик из скольких возможных,
-// «было» — та же сумма, где каждый источник взят по своему прошлому циклу (у кого прошлого нет — по текущему)
+// прошлое значение — та же сумма, где каждый источник взят по своему прошлому циклу (у кого прошлого нет — по текущему)
 function clusterYield(b) {
   const all = (b.sources || []).concat(...(b.colonies || []).map(c => c.src || []));
   const ok = all.filter(so => so[6]);
@@ -1597,13 +1602,8 @@ function clusterYield(b) {
   if (!ok.length) { row.append(el('div', 'lab', 'Добыча кластера: пока нет полного цикла ни у одного источника')); return row; }
   const now = ok.reduce((a, so) => a + so[2], 0), cap = ok.reduce((a, so) => a + so[3], 0);
   const was = ok.reduce((a, so) => a + (so[7] !== null && so[7] !== undefined ? so[7] : so[2]), 0);
-  const lab = el('div', 'lab'), v = el('span', '', num2(now) + ' из ' + num2(cap) + ' в тик'), mk = el('b');
-  mk.style.marginLeft = '6px';
-  const d = Math.round((now - was) * 100);
-  if (d > 0) { mk.textContent = '▲ было ' + num2(was); mk.style.color = '#5fd36f'; }
-  else if (d < 0) { mk.textContent = '▼ было ' + num2(was); mk.style.color = '#ff5a4a'; }
-  else { mk.textContent = '='; mk.style.color = 'var(--mute)'; mk.title = 'не изменилась'; }
-  v.append(mk);
+  const lab = el('div', 'lab'), v = el('span', '', num2(now) + ' из ' + num2(cap) + ' в тик');
+  v.append(deltaMark(now, was));
   lab.append(el('span', '', 'Добыча кластера (' + Math.round(now / cap * 100) + '%)' + (ok.length < all.length ? ', без полного цикла ещё ' + (all.length - ok.length) + ' ист.' : '')), v);
   const bar = el('div', 'mbar'), fill = el('i'); fill.style.width = Math.min(100, now / cap * 100) + '%'; bar.append(fill);
   row.append(lab, bar); return row;
