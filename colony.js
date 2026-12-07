@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "66",
+ "major": "67",
  "fields": [
   {
    "g": "Рабочие",
@@ -869,6 +869,8 @@ function runBase(room, spawns, b, ri) {
   if (rDue <= 0 && fits(mBody)) make(mBody, 'r', { role: 'researcher' });
 }
 
+// Куда идёт норма — для сводки: ['u'] растёт (или может расти), ['d', отсчёт, порог, +в тик] — копятся тики на уменьшение, ['n'] — стоит
+function normTrend(v, max, add) { return add > 0 ? ['d', Math.min(v, max), max, add] : ['n', v || 0, max]; }
 // Норма носильщиков своя у каждой комнаты
 // Норма в комплектах (CARRY+MOVE), своя у каждой комнаты
 function updateHaulerNorm(mem, cc, b) {
@@ -879,13 +881,14 @@ function updateHaulerNorm(mem, cc, b) {
   const emptiest = Math.min(...cc.all.map(c => fillOf(c) * 100));
   // Рост: у источника копится, а до самого пустого контейнера довозить не успевают
   if (fills.some(f => f > CFG.haulerUpPct) && emptiest < CFG.haulerEmptyPct) {
-    mem.hDown = 0; // отсчёт на уменьшение сбрасывается
+    mem.hDown = 0; mem.hTr = ['u']; // отсчёт на уменьшение сбрасывается
     // Расти — только когда до нормы уже доспавнили
     if (b.haulers === b.haulersOut && b.haulerSets >= mem.hSets && Game.time - (mem.hLastNew || 0) >= CFG.haulerUpWait) mem.hSets++;
     return;
   }
-  if (fills.every(f => f < CFG.haulerDownPct)) mem.hDown = (mem.hDown || 0) + 1; // в зоне покоя — пауза
-  mem.hDown = (mem.hDown || 0) + b.haulersIdle; // каждый простаивающий — ещё тик
+  const add = (fills.every(f => f < CFG.haulerDownPct) ? 1 : 0) + b.haulersIdle; // в зоне покоя — пауза; каждый простаивающий — ещё тик
+  mem.hDown = (mem.hDown || 0) + add;
+  mem.hTr = normTrend(mem.hDown, CFG.haulerDownTicks, add);
   if (mem.hDown >= CFG.haulerDownTicks) {
     // Ниже «есть сейчас минус N» не опускаем: сначала пусть кто-то умрёт
     if (mem.hSets > CFG.haulerNormMin && mem.hSets - 1 >= b.haulerSets - CFG.normDownGap) mem.hSets--;
@@ -2024,11 +2027,11 @@ function pioneerNorm(room, fm) {
   const out = ps.filter(c => !c.spawning).length, idle = ps.filter(c => !c.spawning && c.memory.s === 'idle').length;
   const rates = room.find(FIND_SOURCES).map(s => s.energy === 0 ? 0 : (s.ticksToRegeneration ? s.energy / s.ticksToRegeneration : Infinity));
   if (rates.some(r => r > CFG.thiefUpRate)) {
-    fm.pDown = 0;
+    fm.pDown = 0; fm.pTr = ['u'];
     if (ps.length === out && ps.length >= fm.pn && Game.time - (fm.pLast || 0) >= CFG.thiefUpWait) fm.pn++;
   } else {
-    if (rates.length && rates.every(r => r < CFG.thiefDownRate)) fm.pDown = (fm.pDown || 0) + 1;
-    fm.pDown = (fm.pDown || 0) + idle;
+    const add = (rates.length && rates.every(r => r < CFG.thiefDownRate) ? 1 : 0) + idle;
+    fm.pDown = (fm.pDown || 0) + add; fm.pTr = normTrend(fm.pDown, CFG.thiefDownTicks, add);
     if (fm.pDown >= CFG.thiefDownTicks) { if (fm.pn > CFG.thiefMin && fm.pn - 1 >= ps.length - CFG.normDownGap) fm.pn--; fm.pDown = 0; }
   }
 }
@@ -2447,12 +2450,12 @@ function updateRemotes(ri) {
       rm.tcap = sources.reduce((t, s) => t + sourceSpots(s).length + 1, 0) + 1;
       if (rm.tn > rm.tcap) rm.tn = Math.max(CFG.thiefMin, rm.tcap);
       if (rates.some(r => r > CFG.thiefUpRate)) {
-        rm.tDown = 0;
+        rm.tDown = 0; rm.tTr = ['u'];
         if ((info.thieves || 0) === (info.thievesOut || 0) && (info.thieves || 0) >= rm.tn && rm.tn < rm.tcap &&
             Game.time - (rm.tLast || 0) >= CFG.thiefUpWait) rm.tn++;
       } else {
-        if (rates.length && rates.every(r => r < CFG.thiefDownRate)) rm.tDown = (rm.tDown || 0) + 1;
-        rm.tDown = (rm.tDown || 0) + (info.thievesIdle || 0) + hubFull;
+        const add = (rates.length && rates.every(r => r < CFG.thiefDownRate) ? 1 : 0) + (info.thievesIdle || 0) + hubFull;
+        rm.tDown = (rm.tDown || 0) + add; rm.tTr = normTrend(rm.tDown, CFG.thiefDownTicks, add);
         if (rm.tDown >= CFG.thiefDownTicks) { if (rm.tn > CFG.thiefMin && rm.tn - 1 >= (info.thieves || 0) - CFG.normDownGap) rm.tn--; rm.tDown = 0; }
       }
     } else {
@@ -2465,11 +2468,11 @@ function updateRemotes(ri) {
       const bcs = roomContainers(base).all;
       const baseFull = bcs.length && bcs.every(c => fillOf(c) * 100 > CFG.lhaulerUpPct);
       if (fills.some(f => f > CFG.lhaulerUpPct) && !baseFull) {
-        rm.hDown = 0;
+        rm.hDown = 0; rm.lTr = ['u'];
         if ((info.lhaulers || 0) === (info.lhaulersOut || 0) && (info.lsets || 0) >= rm.hs && Game.time - (rm.hLast || 0) >= CFG.lhaulerUpWait) rm.hs++;
       } else {
-        if (fills.every(f => f < CFG.lhaulerDownPct)) rm.hDown = (rm.hDown || 0) + 1;
-        rm.hDown = (rm.hDown || 0) + (info.lhaulersIdle || 0) + hubFull;
+        const add = (fills.every(f => f < CFG.lhaulerDownPct) ? 1 : 0) + (info.lhaulersIdle || 0) + hubFull;
+        rm.hDown = (rm.hDown || 0) + add; rm.lTr = normTrend(rm.hDown, CFG.lhaulerDownTicks, add);
         if (rm.hDown >= CFG.lhaulerDownTicks) { if (rm.hs > start && rm.hs - 1 >= (info.lsets || 0) - CFG.normDownGap) rm.hs--; rm.hDown = 0; }
       }
     }
@@ -2865,6 +2868,7 @@ function makeStats() {
       storage: room.storage ? [room.storage.store[RESOURCE_ENERGY], room.storage.store.getCapacity()] : null,
       bld: (Memory.rooms[rn] && Memory.rooms[rn].bld) || [],
       hNorm: Memory.rooms[rn] && Memory.rooms[rn].hSets ? Memory.rooms[rn].hSets + ' компл.' : 0,
+      hTr: (Memory.rooms[rn] && Memory.rooms[rn].hTr) || null,
       hSets: Memory.rooms[rn] && Memory.rooms[rn].hSets || 0, hSizes: hsz[rn] || {}, guards: gtot[rn] || 0,
       researchers: researchersFor(byRoom[rn].num),
       sources: room.find(FIND_SOURCES).map(s => [s.pos.x, s.pos.y].concat(sourceStat(rn, s))),
@@ -2900,7 +2904,7 @@ function colonyStats(num) {
       const m = Game.creeps[n].memory; if (m.troom === rn || m.remote === rn || (m.role === 'guard' && Game.creeps[n].room.name === rn)) roles[m.role] = (roles[m.role] || 0) + 1;
       if (m.role === 'lhauler' && m.troom === rn) { const k = Game.creeps[n].body.filter(p => p.type === CARRY).length; lsz[k] = (lsz[k] || 0) + 1; }
     }
-    return { room: rn, contE: room ? contEnergy(room) : null, lSizes: lsz, lNorm: rm.hs || 0, st: rm.stage === undefined ? 0 : rm.stage, redT: rm.redT || 0,
+    return { room: rn, contE: room ? contEnergy(room) : null, lSizes: lsz, lNorm: rm.hs || 0, lTr: rm.mode && rm.mode !== 1 ? rm.lTr || null : null, tn: rm.tn || 0, tTr: rm.mode === 1 ? rm.tTr || null : null, st: rm.stage === undefined ? 0 : rm.stage, redT: rm.redT || 0,
       seen: rm.hostile ? Game.time - rm.hostile.t : null, seenAt: rm.hostile && rm.hostile.at || 0, cour: rm.firstThief ? Game.time - rm.firstThief : null,
       roles: roles,
       // Источники — как у базы: [x, y, добыча в тик, потолок, упущено, простой, циклов]
@@ -2961,7 +2965,7 @@ function writeMap() {
     const p = foundPlan(T); if (!p) continue;
     const fm = foundMem(T), cl = fm.claimer && Game.creeps[fm.claimer];
     found[T] = { base: p.base, st: fm.stage || 'scout', route: fm.route || [], failT: fm.failT || 0, err: fm.siteErr || 0,
-      pioneers: Object.values(Game.creeps).filter(c => c.memory.role === 'pioneer' && c.memory.found === T).length, pn: fm.pn || 0, claimer: cl ? cl.room.name : '' };
+      pioneers: Object.values(Game.creeps).filter(c => c.memory.role === 'pioneer' && c.memory.found === T).length, pn: fm.pn || 0, pTr: fm.pTr || null, claimer: cl ? cl.room.name : '' };
   }
   for (const rn in Memory.watch || {}) { const w = Memory.watch[rn]; if (w.redT) watch[rn] = { redT: w.redT, hostile: w.hostile || null }; }
   const balert = {};
