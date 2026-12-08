@@ -1,5 +1,5 @@
 /*@COLONY{
- "major": "75",
+ "major": "76",
  "fields": [
   {
    "g": "Рабочие",
@@ -1793,6 +1793,63 @@ function placeBuildings(room, spawn) {
   const planBusy = placePlanned(room, free && !extBusy); // экстеншен не встал (нет места/ошибка) — очередь не стопорим
   if (!free || extBusy || planBusy) return;
   if (room.energyCapacityAvailable >= CFG.containerFromCap) placeContainer(room, spawn, ctrl);
+}
+
+function placeContainer(room, spawn, ctrl) {
+  const cc = roomContainers(room);
+  if (cc.all.length >= (CONTROLLER_STRUCTURES[STRUCTURE_CONTAINER][ctrl.level] || 0)) return;
+  const terrain = room.getTerrain();
+  const ok = (x, y) => x >= 1 && y >= 1 && x <= 48 && y <= 48 && !(terrain.get(x, y) & TERRAIN_MASK_WALL);
+  const freeTile = (x, y) => ok(x, y) && !plannedAt(room.name, x, y) && !room.lookForAt(LOOK_STRUCTURES, x, y).some(s => s.structureType !== STRUCTURE_ROAD);
+  const opts = pathOpts();
+
+  // 1. У источников: через клетку, где больше мест для шахтёров (хватит нужного числа), ближе к спавну по пути
+  for (const src of cc.sources) {
+    if (cc.src[src.id]) continue;
+    let best = null, bestSpots = 0, bestCost = Infinity;
+    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== 2) continue;
+      const x = src.pos.x + dx, y = src.pos.y + dy;
+      if (!freeTile(x, y)) continue;
+      const spots = Math.min(CFG.minersPerSource, commonTiles(src, x, y).filter(p => walkable(room, p[0], p[1])).length);
+      if (!spots || spots < bestSpots) continue;
+      const r = PathFinder.search(spawn.pos, { pos: new RoomPosition(x, y, room.name), range: 1 }, opts);
+      if (r.incomplete) continue;
+      if (spots > bestSpots || r.cost < bestCost) { best = [x, y]; bestSpots = spots; bestCost = r.cost; }
+    }
+    if (best) { buildContainer(room, best); return; }
+  }
+
+  // 2. Туннели: если у источника мест меньше нужного — дорога на клетке стены рядом с источником и контейнером
+  for (const src of cc.sources) {
+    const c = cc.src[src.id];
+    if (!c || minerSpots(room, src, c).length >= CFG.minersPerSource) continue;
+    for (const [x, y] of commonTiles(src, c.pos.x, c.pos.y)) {
+      if (x < 1 || y < 1 || x > 48 || y > 48 || !(terrain.get(x, y) & TERRAIN_MASK_WALL)) continue;
+      if (room.lookForAt(LOOK_STRUCTURES, x, y).length) continue;
+      if (room.createConstructionSite(x, y, STRUCTURE_ROAD) === OK) return;
+    }
+  }
+
+  // 3. У контроллера: от 2 до 4 клеток, как можно ближе по пути к контейнеру у источника
+  if (!cc.ctl && cc.srcList.length) {
+    let best = null, bestCost = Infinity;
+    const goals = cc.srcList.map(c => ({ pos: c.pos, range: 1 }));
+    for (let dx = -4; dx <= 4; dx++) for (let dy = -4; dy <= 4; dy++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 2) continue;
+      const x = ctrl.pos.x + dx, y = ctrl.pos.y + dy;
+      if (!freeTile(x, y) || cc.sources.some(s => s.pos.getRangeTo(x, y) <= 2)) continue;
+      const r = PathFinder.search(new RoomPosition(x, y, room.name), goals, opts);
+      if (!r.incomplete && r.cost < bestCost) { best = [x, y]; bestCost = r.cost; }
+    }
+    if (best) buildContainer(room, best);
+  }
+}
+
+function buildContainer(room, [x, y]) {
+  const roads = room.lookForAt(LOOK_STRUCTURES, x, y).filter(s => s.structureType === STRUCTURE_ROAD);
+  if (roads.length) { roads.forEach(s => s.destroy()); return; } // дорогу убрали, контейнер поставим в следующий раз
+  room.createConstructionSite(x, y, STRUCTURE_CONTAINER);
 }
 
 // ---------- Экстеншены шахматкой вокруг спавна ----------
