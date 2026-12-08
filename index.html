@@ -390,12 +390,16 @@ function syncFromGame() {
   $('syncKeep').addEventListener('click', () => { store.set('colony.syncSkip', stat.ver); bar.style.display = 'none'; });
 }
 // Был респавн: старые колонии, новые базы и исследователи по базам больше не нужны; карта — от новой базы
+// Две независимые приметы: новая эпоха из игры или ни одного прежнего хаба среди нынешних (если игра респавн не заметила)
 function checkEpoch() {
   const e = live.epoch || 0;
-  if (EPOCH === e) return;
-  if (EPOCH === null && !e) { EPOCH = 0; store.set('colony.epoch', 0); return; }
+  const hubs = ((live.stats && live.stats.bases) || []).map(b => b.room), known = store.get('colony.hubs', []);
+  const moved = hubs.length > 0 && known.length > 0 && !hubs.some(r => known.includes(r));
+  if (hubs.length) store.set('colony.hubs', hubs);
+  if (EPOCH === e && !moved) return;
+  if (EPOCH === null && !e && !moved) { EPOCH = 0; store.set('colony.epoch', 0); return; }
   EPOCH = e; store.set('colony.epoch', e);
-  if (!e) return;
+  if (!e && !moved) return;
   REM = {}; NB = {}; RES = {}; ACK = {}; GBB = {}; GA = {}; BLD = {}; saveGuards(); saveBld();
   store.set('colony.remotes', REM); store.set('colony.newBases', NB); store.set('colony.resByBase', RES); store.set('colony.ack', ACK);
   fitted = false;
