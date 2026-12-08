@@ -188,7 +188,7 @@
 <section class="panel" id="p-code"><div class="wrap page">
   <h2>Код для Screeps</h2>
   <p class="lead">Версия кода: <b id="verNow"></b>. Нажми «Отправить в игру», и код сам загрузится в Screeps. Или скопируй и вставь вручную в модуль <b>main</b>.</p>
-  <div class="bar" style="margin-bottom:12px"><button class="go" id="sendCode">Отправить в игру</button><button id="copyCode">Скопировать код</button><span class="status" id="codeSt"></span></div>
+  <div class="bar" style="margin-bottom:12px"><button class="go" id="sendCode">Отправить в игру</button><button id="copyCode">Скопировать код</button><button id="heatReset" title="Игра один раз обнулит накопленное тепло дорог во всех комнатах">Сбросить тепло дорог</button><span class="status" id="codeSt"></span></div>
   <textarea id="code" rows="22" readonly spellcheck="false"></textarea>
 </div></section>
 
@@ -441,7 +441,8 @@ const saveBld = () => store.set('colony.builds', BLD);
 const saveGuards = () => { store.set('colony.guardsByBase', GBB); store.set('colony.guardAt', GA); }; // своё число исследователей у каждой базы
 // Эпоха — номер тика последнего респавна; планы колоний и баз в игре действуют только с той же эпохой
 let EPOCH = store.get('colony.epoch', null);
-const cfgFull = () => Object.assign({}, S, { remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA, builds: BLD }, EPOCH ? { epoch: EPOCH } : {});
+let HR = store.get('colony.heatReset', 0); // метка сброса тепла дорог: новая — игра один раз обнуляет тепло
+const cfgFull = () => Object.assign({}, S, { remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA, builds: BLD }, EPOCH ? { epoch: EPOCH } : {}, HR ? { heatReset: HR } : {});
 function pendingVer() {
   const r = rev(), cur = JSON.stringify(cfgFull());
   return VER + '.' + (r.cfg !== null && r.cfg !== cur ? r.minor + 1 : r.minor);
@@ -554,6 +555,11 @@ $('loginBox').addEventListener('submit', async e => {
 $('lSetup').addEventListener('click', () => { $('login').style.display = 'none'; openTab('link'); });
 $('forgetPass').addEventListener('click', () => { needLogin('Пароль забыт'); });
 $('sendCode').addEventListener('click', () => sendToGame($('codeSt')));
+$('heatReset').addEventListener('click', async () => {
+  const prev = HR;
+  HR = Date.now(); store.set('colony.heatReset', HR); build();
+  if (!(await sendToGame($('codeSt')))) { HR = prev; store.set('colony.heatReset', HR); build(); } // не ушло — сброса не будет
+});
 // ---------- Защита от дурака: что именно уйдёт в игру ----------
 const DMODES = { 0: 'не трогать', 1: 'воровство', 2: 'резерв и контейнеры' };
 const showVal = (f, v) => v === undefined ? '—' : f && f.b ? (v ? 'вкл' : 'выкл') : String(v).replace('.', ',');
@@ -613,6 +619,7 @@ function diffList() {
     out.push({ text: 'Исследователи, хаб ' + num + ': ' + a + ' → <b>' + b + '</b>',
       undo: () => { if (oB[num] === undefined) delete RES[num]; else RES[num] = oB[num]; store.set('colony.resByBase', RES); renderStats(); } });
   }
+  if (HR && old.heatReset !== HR) out.push({ text: '<b>Сбросить тепло дорог</b> во всех комнатах', lock: 'кнопка сброса' });
   return { g, out };
 }
 function confirmSend() {
