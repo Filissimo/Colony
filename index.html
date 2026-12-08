@@ -703,7 +703,7 @@ async function poll() {
     const d = await api('/map');
     if (d.error) throw new Error(d.error);
     if (!d.live) throw new Error('Данных карты пока нет. Проверь, что в игре стоит код версии 5 или новее.');
-    trackDirs(d.live); live = d.live; stat = d.stat; lastErr = ''; me = (live.stats && live.stats.me) || '';
+    trackGap(d.live); trackDirs(d.live); live = d.live; stat = d.stat; lastErr = ''; me = (live.stats && live.stats.me) || '';
     checkEpoch();
     syncFromGame();
     queueLoads();
@@ -717,13 +717,25 @@ async function poll() {
 function setStatus(text, bad) {
   for (const id of ['mapSt', 'statSt']) { $(id).textContent = text; $(id).classList.toggle('bad', !!bad); }
 }
+// Среднее время между обновлениями: этот браузер сам замечает, когда пришли новые данные (последние 10 промежутков)
+let prevAt = 0;
+function trackGap(l) {
+  if (!l || !l.at || l.at === prevAt) return;
+  if (prevAt && l.at > prevAt) {
+    const g = store.get('colony.gaps', []); g.push((l.at - prevAt) / 1000);
+    store.set('colony.gaps', g.slice(-10));
+  }
+  prevAt = l.at;
+}
+function avgGap() { const g = store.get('colony.gaps', []); return g.length ? Math.round(g.reduce((a, b) => a + b, 0) / g.length) : 0; }
 let errShown = false; // строку под картой занимает ошибка связи — когда связь вернётся, очистим
 function showAge() {
   if (lastErr) { setStatus(lastErr, true); errShown = true; return; }
   if (errShown) { setStatus(''); errShown = false; }
   if (!live) return;
   const sec = Math.round((Date.now() - live.at) / 1000);
-  const age = $('age'); age.textContent = 'Тик ' + live.t + ' · ' + (sec < 90 ? sec + ' с' : Math.round(sec / 60) + ' мин') + ' назад';
+  const age = $('age'); const M = avgGap();
+  age.textContent = 'Тик ' + live.t + ' · ' + (sec < 90 ? sec + (M ? '/' + M : '') + ' с' : Math.round(sec / 60) + ' мин') + ' назад';
   age.classList.toggle('bad', sec > 120); // данные давно не приходили
   const inGame = (live.stats && live.stats.ver) || '5 или старше', want = pendingVer();
   const old = inGame !== want;
