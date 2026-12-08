@@ -22,7 +22,9 @@
 
   header.top{display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:4px max(3vw,12px) 6px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:10}
   header.top h1{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--energy);margin:0;line-height:1.2}
-  .topline{display:flex;align-items:baseline;gap:10px}
+  .topline{display:flex;align-items:baseline;gap:4px 10px;flex-wrap:wrap}
+  #ver{font-size:12px;color:var(--mute)}
+  #ver.bad{color:#ffa04a}
   #age{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #age.bad{color:#ff6a5a}
   .tabs{display:flex;gap:4px;overflow-x:auto;width:100%}
@@ -35,7 +37,7 @@
 </head>
 <body>
 <header class="top">
-  <div class="topline"><h1>Колония</h1><span id="age"></span></div>
+  <div class="topline"><h1>Колония</h1><span id="ver"></span><span id="age"></span></div>
   <nav class="tabs" role="tablist">
     <button role="tab" data-t="map">Карта</button>
     <button role="tab" data-t="stats">Сводка</button>
@@ -714,8 +716,10 @@ async function poll() {
 function setStatus(text, bad) {
   for (const id of ['mapSt', 'statSt']) { $(id).textContent = text; $(id).classList.toggle('bad', !!bad); }
 }
+let errShown = false; // строку под картой занимает ошибка связи — когда связь вернётся, очистим
 function showAge() {
-  if (lastErr) { setStatus(lastErr, true); return; }
+  if (lastErr) { setStatus(lastErr, true); errShown = true; return; }
+  if (errShown) { setStatus(''); errShown = false; }
   if (!live) return;
   const sec = Math.round((Date.now() - live.at) / 1000);
   const age = $('age'); age.textContent = 'Тик ' + live.t + ' · ' + (sec < 90 ? sec + ' с' : Math.round(sec / 60) + ' мин') + ' назад';
@@ -724,10 +728,12 @@ function showAge() {
   const old = inGame !== want;
   // Только что отправили эту версию — игра ещё не успела её показать
   const sent = store.get('colony.sentVer', null), justSent = old && sent && sent.v === want, sm = sent ? Math.floor((Date.now() - sent.at) / 60000) : 0;
-  setStatus('В игре версия ' + inGame +
-    (justSent ? (sm < 10 ? ', версия ' + want + ' отправлена ' + (sm < 1 ? 'только что' : sm + ' мин назад') + ' — заработает, как только игра её подхватит'
-      : ', версия ' + want + ' отправлена ' + sm + ' мин назад, но игра её ещё не показывает — проверь вкладку «Код»') :
-     old ? ', на сайте ' + want + ' — отправь код во вкладке «Код»' : ''), old && !justSent);
+  const ver = $('ver');
+  ver.textContent = 'версия ' + inGame +
+    (justSent ? (sm < 10 ? ' · ' + want + ' отправлена ' + (sm < 1 ? 'только что' : sm + ' мин назад') + ', ждёт игру'
+      : ' · ' + want + ' отправлена ' + sm + ' мин назад, игра её не показывает — проверь «Код»') :
+     old ? ' · на сайте ' + want + ' — отправь во вкладке «Код»' : '');
+  ver.classList.toggle('bad', old);
   // Точка на вкладке «Код»: есть что отправить
   const ct = document.querySelector('button[data-t=code]'); if (ct) ct.textContent = old && !justSent ? 'Код •' : 'Код';
 }
