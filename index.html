@@ -22,6 +22,9 @@
 
   header.top{display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:4px max(3vw,12px) 6px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:10}
   header.top h1{font-size:13px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--energy);margin:0;line-height:1.2}
+  .topline{display:flex;align-items:baseline;gap:10px}
+  #age{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #age.bad{color:#ff6a5a}
   .tabs{display:flex;gap:4px;overflow-x:auto;width:100%}
   .tabs button{flex:none;border-color:transparent;background:none;color:var(--mute);padding:0 12px}
   .tabs button[aria-selected=true]{background:var(--panel);border-color:var(--line);color:var(--energy)}
@@ -32,7 +35,7 @@
 </head>
 <body>
 <header class="top">
-  <h1>Колония</h1>
+  <div class="topline"><h1>Колония</h1><span id="age"></span></div>
   <nav class="tabs" role="tablist">
     <button role="tab" data-t="map">Карта</button>
     <button role="tab" data-t="stats">Сводка</button>
@@ -715,11 +718,13 @@ function showAge() {
   if (lastErr) { setStatus(lastErr, true); return; }
   if (!live) return;
   const sec = Math.round((Date.now() - live.at) / 1000);
+  const age = $('age'); age.textContent = 'Тик ' + live.t + ' · ' + (sec < 90 ? sec + ' с' : Math.round(sec / 60) + ' мин') + ' назад';
+  age.classList.toggle('bad', sec > 120); // данные давно не приходили
   const inGame = (live.stats && live.stats.ver) || '5 или старше', want = pendingVer();
   const old = inGame !== want;
   // Только что отправили эту версию — игра ещё не успела её показать
   const sent = store.get('colony.sentVer', null), justSent = old && sent && sent.v === want, sm = sent ? Math.floor((Date.now() - sent.at) / 60000) : 0;
-  setStatus('Тик ' + live.t + ' · ' + (sec < 90 ? sec + ' с' : Math.round(sec / 60) + ' мин') + ' назад · в игре версия ' + inGame +
+  setStatus('В игре версия ' + inGame +
     (justSent ? (sm < 10 ? ', версия ' + want + ' отправлена ' + (sm < 1 ? 'только что' : sm + ' мин назад') + ' — заработает, как только игра её подхватит'
       : ', версия ' + want + ' отправлена ' + sm + ' мин назад, но игра её ещё не показывает — проверь вкладку «Код»') :
      old ? ', на сайте ' + want + ' — отправь код во вкладке «Код»' : ''), old && !justSent);
@@ -1806,7 +1811,7 @@ function renderStatsInner() {
 openTab(store.get('colony.tab', 'map'));
 poll();
 setInterval(() => { if (!document.hidden) poll(); }, POLL_MS);
-setInterval(showAge, 5000);
+setInterval(() => { if (!document.hidden) showAge(); }, 1000);
 }
 </script>
 </body>
