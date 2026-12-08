@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "69",
+ "major": "70",
  "fields": [
   {
    "g": "Рабочие",
@@ -770,7 +770,7 @@ function numberSpawns() {
 }
 
 function runBase(room, spawns, b, ri) {
-  if (Game.time % 10 === 0) { placePlanned(room); placeBuildings(room, spawns[0]); }
+  if (Game.time % 10 === 0) placeBuildings(room, spawns[0]);
   const cc = roomContainers(room);
   const mem = Memory.rooms[room.name] || (Memory.rooms[room.name] = {});
   const haulerStage = cc.all.length >= 2;
@@ -1634,15 +1634,17 @@ const BUILD_WALK = { container: true }; // по ним ходят — дорог
 function plannedBuilds(rn) { return plansOk() ? ((CFG.builds || {})[rn] || []).filter(b => BUILD_TYPES[b.t]) : []; }
 function plannedAt(rn, x, y, solidOnly) { return plannedBuilds(rn).some(b => b.x === x && b.y === y && !(solidOnly && BUILD_WALK[b.t])); }
 // Ставит стройку, когда уровень контроллера позволяет; отчёт — в Memory.rooms[rn].bld для сайта
-function placePlanned(room) {
+// allowNew = false: клетка занята под план, но новую стройку не ставим (сначала экстеншены, по одной большой стройке)
+function placePlanned(room, allowNew) {
   const list = plannedBuilds(room.name), mem = Memory.rooms[room.name] || (Memory.rooms[room.name] = {});
   // Переставили или убрали из плана: недостроенную стройку на старой клетке убираем (построенное не трогаем)
   for (const o of mem.bld || []) {
     if (list.some(q => q.t === o.t && q.x === o.x && q.y === o.y) || !BUILD_TYPES[o.t]) continue;
     room.lookForAt(LOOK_CONSTRUCTION_SITES, o.x, o.y).filter(s => s.my && s.structureType === BUILD_TYPES[o.t]).forEach(s => s.remove());
   }
-  if (!list.length) { delete mem.bld; return; }
+  if (!list.length) { delete mem.bld; return false; }
   const lvl = room.controller ? room.controller.level : 0, out = [];
+  let placed = false;
   for (const b of list) {
     const type = BUILD_TYPES[b.t], at = (k) => room.lookForAt(k, b.x, b.y);
     const row = { t: b.t, x: b.x, y: b.y };
@@ -1656,89 +1658,35 @@ function placePlanned(room) {
     const max = (CONTROLLER_STRUCTURES[type] || {})[lvl] || 0;
     if (have >= max) { row.need = Object.keys(CONTROLLER_STRUCTURES[type] || {}).map(Number).find(l => CONTROLLER_STRUCTURES[type][l] > have) || 0; row.st = row.need ? 'wait' : 'limit'; out.push(row); continue; }
     if (roads.length) { row.st = 'clear'; out.push(row); continue; } // стройку поставим в следующий раз
+    if (!allowNew) { row.st = 'queue'; out.push(row); continue; }
     const r = room.createConstructionSite(b.x, b.y, type);
+    if (r === OK) { allowNew = false; placed = true; } // одна большая стройка за раз
     row.st = r === OK ? 'site' : 'err'; if (r !== OK) row.err = r;
     out.push(row);
   }
   mem.bld = out;
+  return placed;
 }
 
+// Порядок: сначала экстеншены (от них зависит, каких рабочих мы можем себе позволить), потом постройки с сайта, потом автоконтейнеры.
+// Новая стройка — только когда в комнате нет ни одной стройки.
 function placeBuildings(room, spawn) {
   const ctrl = room.controller;
-  if (!ctrl || !ctrl.my) return;
-  if (room.find(FIND_MY_CONSTRUCTION_SITES).length > 0) return;
-  if (CFG.autoExtensions && placeExtension(room, spawn, ctrl)) return;
+  const free = !!(ctrl && ctrl.my) && room.find(FIND_MY_CONSTRUCTION_SITES).length === 0;
+  const extBusy = free && CFG.autoExtensions && placeExtension(room, spawn, ctrl);
+  const planBusy = placePlanned(room, free && !extBusy); // экстеншен не встал (нет места/ошибка) — очередь не стопорим
+  if (!free || extBusy || planBusy) return;
   if (room.energyCapacityAvailable >= CFG.containerFromCap) placeContainer(room, spawn, ctrl);
-}
-
-function placeContainer(room, spawn, ctrl) {
-  const cc = roomContainers(room);
-  if (cc.all.length >= (CONTROLLER_STRUCTURES[STRUCTURE_CONTAINER][ctrl.level] || 0)) return;
-  const terrain = room.getTerrain();
-  const ok = (x, y) => x >= 1 && y >= 1 && x <= 48 && y <= 48 && !(terrain.get(x, y) & TERRAIN_MASK_WALL);
-  const freeTile = (x, y) => ok(x, y) && !plannedAt(room.name, x, y) && !room.lookForAt(LOOK_STRUCTURES, x, y).some(s => s.structureType !== STRUCTURE_ROAD);
-  const opts = pathOpts();
-
-  // 1. У источников: через клетку, где больше мест для шахтёров (хватит нужного числа), ближе к спавну по пути
-  for (const src of cc.sources) {
-    if (cc.src[src.id]) continue;
-    let best = null, bestSpots = 0, bestCost = Infinity;
-    for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) !== 2) continue;
-      const x = src.pos.x + dx, y = src.pos.y + dy;
-      if (!freeTile(x, y)) continue;
-      const spots = Math.min(CFG.minersPerSource, commonTiles(src, x, y).filter(p => walkable(room, p[0], p[1])).length);
-      if (!spots || spots < bestSpots) continue;
-      const r = PathFinder.search(spawn.pos, { pos: new RoomPosition(x, y, room.name), range: 1 }, opts);
-      if (r.incomplete) continue;
-      if (spots > bestSpots || r.cost < bestCost) { best = [x, y]; bestSpots = spots; bestCost = r.cost; }
-    }
-    if (best) { buildContainer(room, best); return; }
-  }
-
-  // 2. Туннели: если у источника мест меньше нужного — дорога на клетке стены рядом с источником и контейнером
-  for (const src of cc.sources) {
-    const c = cc.src[src.id];
-    if (!c || minerSpots(room, src, c).length >= CFG.minersPerSource) continue;
-    for (const [x, y] of commonTiles(src, c.pos.x, c.pos.y)) {
-      if (x < 1 || y < 1 || x > 48 || y > 48 || !(terrain.get(x, y) & TERRAIN_MASK_WALL)) continue;
-      if (room.lookForAt(LOOK_STRUCTURES, x, y).length) continue;
-      if (room.createConstructionSite(x, y, STRUCTURE_ROAD) === OK) return;
-    }
-  }
-
-  // 3. У контроллера: от 2 до 4 клеток, как можно ближе по пути к контейнеру у источника
-  if (!cc.ctl && cc.srcList.length) {
-    let best = null, bestCost = Infinity;
-    const goals = cc.srcList.map(c => ({ pos: c.pos, range: 1 }));
-    for (let dx = -4; dx <= 4; dx++) for (let dy = -4; dy <= 4; dy++) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 2) continue;
-      const x = ctrl.pos.x + dx, y = ctrl.pos.y + dy;
-      if (!freeTile(x, y) || cc.sources.some(s => s.pos.getRangeTo(x, y) <= 2)) continue;
-      const r = PathFinder.search(new RoomPosition(x, y, room.name), goals, opts);
-      if (!r.incomplete && r.cost < bestCost) { best = [x, y]; bestCost = r.cost; }
-    }
-    if (best) buildContainer(room, best);
-  }
-}
-
-function buildContainer(room, [x, y]) {
-  const roads = room.lookForAt(LOOK_STRUCTURES, x, y).filter(s => s.structureType === STRUCTURE_ROAD);
-  if (roads.length) { roads.forEach(s => s.destroy()); return; } // дорогу убрали, контейнер поставим в следующий раз
-  room.createConstructionSite(x, y, STRUCTURE_CONTAINER);
 }
 
 // ---------- Экстеншены шахматкой вокруг спавна ----------
 
-function placeExtension(room, spawn, ctrl) {
-  const max = CONTROLLER_STRUCTURES[STRUCTURE_EXTENSION][ctrl.level] || 0;
+// Следующая клетка шахматки: первая подходящая по порядку. Мешающую дорогу не обходим, а убираем — иначе в ряду остаётся дыра
+function nextExtensionTile(room, spawn, ctrl) {
   const taken = new Set();
-  let have = 0;
   for (const s of room.find(FIND_MY_STRUCTURES)) {
     if (s.structureType === STRUCTURE_EXTENSION || s.structureType === STRUCTURE_SPAWN) taken.add(s.pos.x * 50 + s.pos.y);
-    if (s.structureType === STRUCTURE_EXTENSION) have++;
   }
-  if (have >= max) return false;
   const terrain = room.getTerrain();
   const keepClear = room.find(FIND_SOURCES).map(s => s.pos).concat([ctrl.pos]);
   const sx = spawn.pos.x, sy = spawn.pos.y;
@@ -1753,16 +1701,32 @@ function placeExtension(room, spawn, ctrl) {
         // ставим только по диагонали к уже стоящему экстеншену или спавну
         if (!(taken.has(i - 51) || taken.has(i - 49) || taken.has(i + 49) || taken.has(i + 51))) continue;
         if (keepClear.some(p => p.getRangeTo(x, y) <= 1) || plannedAt(room.name, x, y)) continue;
-        const st = room.lookForAt(LOOK_STRUCTURES, x, y);
-        if (st.length) {
-          for (const s of st) if (s.structureType === STRUCTURE_ROAD) s.destroy();
-          continue; // дорогу убрали, экстеншен поставим в следующий раз
-        }
-        if (room.createConstructionSite(x, y, STRUCTURE_EXTENSION) === OK) return true;
+        // Клетку занимает настоящая постройка (не дорога) — эту пропускаем по праву
+        if (room.lookForAt(LOOK_STRUCTURES, x, y).some(s => s.structureType !== STRUCTURE_ROAD)) continue;
+        if (room.lookForAt(LOOK_CONSTRUCTION_SITES, x, y).some(s => s.structureType !== STRUCTURE_ROAD)) continue;
+        return [x, y];
       }
     }
   }
-  return false;
+  return null;
+}
+// true — экстеншен поставлен или клетка под него расчищается (тогда остальное ждёт)
+function placeExtension(room, spawn, ctrl) {
+  const max = CONTROLLER_STRUCTURES[STRUCTURE_EXTENSION][ctrl.level] || 0;
+  const have = room.find(FIND_MY_STRUCTURES, { filter: s => s.structureType === STRUCTURE_EXTENSION }).length;
+  if (have >= max) return false;
+  const t = nextExtensionTile(room, spawn, ctrl);
+  if (!t) return false;
+  const [x, y] = t;
+  const roads = room.lookForAt(LOOK_STRUCTURES, x, y).filter(s => s.structureType === STRUCTURE_ROAD);
+  const roadSites = room.lookForAt(LOOK_CONSTRUCTION_SITES, x, y).filter(s => s.structureType === STRUCTURE_ROAD);
+  if (roads.length || roadSites.length) {
+    roads.forEach(s => s.destroy()); roadSites.forEach(s => s.remove());
+    const heat = Memory.rooms[room.name] && Memory.rooms[room.name].heat;
+    if (heat) delete heat[x * 50 + y]; // чтобы автодорога не вернулась раньше экстеншена
+    return true; // экстеншен поставим сюда же в следующий раз
+  }
+  return room.createConstructionSite(x, y, STRUCTURE_EXTENSION) === OK;
 }
 
 // ---------- Статистика источников: насколько полно добываем ----------
