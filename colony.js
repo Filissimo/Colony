@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "70",
+ "major": "71",
  "fields": [
   {
    "g": "Рабочие",
@@ -976,13 +976,15 @@ function runResearcher(c, loot) {
   const k = researcherLevels(room, cont)[c.name];
   if (k === undefined) researcherStepBack(c, room, cont, ctrl, researcherLevels(room, cont));
   let passed = false;
-  if (k !== undefined && 5 - k >= 2) {
-    // Вперёд — тому, у кого энергии меньше двух доз
+  if (k !== undefined) {
+    // Вперёд — тому, у кого энергии меньше двух доз. Сколько: первый (у контейнера) — сколько влезет в следующего,
+    // второй — не больше половины своего максимума, третий — четверти и так далее
     const fwd = c.pos.findInRange(FIND_MY_CREEPS, 1, { filter: o => o.memory.role === 'researcher' &&
       researcherLevels(room, cont)[o.name] === k + 1 && o.store[RESOURCE_ENERGY] < o.getActiveBodyparts(WORK) * UPGRADE_CONTROLLER_POWER * 2 })
       .sort((x, y) => x.store[RESOURCE_ENERGY] - y.store[RESOURCE_ENERGY])[0];
     if (fwd) {
-      const amount = Math.min(fwd.getActiveBodyparts(WORK) * UPGRADE_CONTROLLER_POWER * (5 - k), fwd.store.getFreeCapacity(), energy - dose);
+      const cap = k === 0 ? Infinity : Math.floor(c.store.getCapacity() / Math.pow(2, k));
+      const amount = Math.min(cap, fwd.store.getFreeCapacity(), energy - dose);
       if (amount > 0 && c.transfer(fwd, RESOURCE_ENERGY, amount) === OK) passed = true;
     }
   }
