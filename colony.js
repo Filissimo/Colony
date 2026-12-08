@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "68",
+ "major": "69",
  "fields": [
   {
    "g": "Рабочие",
@@ -730,7 +730,7 @@ module.exports.loop = function () {
   if (Game.time % 100 === 0) cleanHeat();
   if (CFG.mapEvery > 0) {
     if (!Memory.mapStaticT || Game.time - Memory.mapStaticT >= 100 || Memory.cfgVer !== CODE_VER) writeMapStatic();
-    if (Game.time % CFG.mapEvery === 0) writeMap();
+    if (Game.time % CFG.mapEvery === 0 || Memory.epoch === Game.time) writeMap(); // после респавна сайт узнаёт сразу
   }
   // Расход CPU за тик — для среднего (последние pixelCpuWindow тиков)
   const h = Memory.cpuH || (Memory.cpuH = []);
@@ -1867,12 +1867,17 @@ function checkRespawn() {
   if (!cur.length) return; // между респавном и новым спавном комнат нет — ждём
   const old = Memory.owned || [];
   if (old.length && !cur.some(r => old.includes(r))) {
-    // Настройки, пиксели и среднее CPU остаются; всё про старые комнаты и номера баз — нет
-    for (const k of ['remotes', 'founds', 'watch', 'rooms', 'spawns', 'spawnNext', 'mapStaticT', 'cfgVer', 'stats']) delete Memory[k];
+    // Полный сброс: крипы, дороги, хабы, узлы, враги, лимиты — всё с нуля. Остаются только пиксели и среднее CPU
+    const keep = { colonyVer: Memory.colonyVer, px: Memory.px, cpuH: Memory.cpuH };
+    const creeps = {};
+    for (const n in Game.creeps) creeps[n] = Memory.creeps && Memory.creeps[n] || {}; // живые крипы — уже новые, их не трогаем
+    for (const k in Memory) delete Memory[k];
+    Object.assign(Memory, keep);
+    Memory.creeps = creeps;
     Memory.rooms = {};
     Memory.epoch = Game.time;
     for (const n in Game.spawns) Game.spawns[n].memory = {};
-    console.log('Колония: респавн замечен, память узлов очищена, эпоха ' + Game.time);
+    console.log('Колония: респавн замечен, память колонии полностью очищена, эпоха ' + Game.time);
   }
   Memory.owned = cur;
 }
