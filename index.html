@@ -394,22 +394,25 @@ function rev() {
   return r;
 }
 // ---------- Настройки с другого устройства ----------
-// В игре стоит та же версия кода, но с номером настроек новее, чем знает этот браузер (поменяли на другом устройстве):
-// если здесь нет своих неотправленных правок — молча берём настройки из игры; если есть — спрашиваем.
+// Каждая отправка помечается своей меткой (sid). Этот браузер помнит метки, которые сам отправил или взял из игры.
+// В игре метка чужая — значит, настройки отправили с другого устройства: если здесь нет своих неотправленных правок —
+// молча берём настройки из игры, если есть — спрашиваем. Версия кода при этом не важна.
+const newSid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+function knowSid(sid) { const l = store.get('colony.sids', []).filter(x => x !== sid); l.push(sid); store.set('colony.sids', l.slice(-20)); }
 function syncFromGame() {
-  if (!stat || !stat.cfg || !stat.ver || !F.length) return;
+  if (!stat || !stat.cfg || !F.length) return;
   if (EPOCH && stat.cfg.epoch !== EPOCH) return; // в игре ещё настройки до респавна
-  const [gMaj, gMin] = String(stat.ver).split('.'), r = rev();
-  if (gMaj !== VER || +gMin <= r.minor) return; // своя отправка ещё не дошла или в игре старее
-  const dirty = r.cfg !== null && r.cfg !== JSON.stringify(cfgFull());
+  const gs = stat.cfg.sid;
+  if (!gs || store.get('colony.sids', []).includes(gs)) return; // старая отправка без метки или своя
+  const r = rev(), dirty = r.cfg !== null && r.cfg !== JSON.stringify(cfgFull());
   if (!dirty) { takeGame(); return; }
-  if (store.get('colony.syncSkip', '') === stat.ver) return;
-  const bar = $('syncBar'); if (!bar || bar.dataset.v === stat.ver) return;
-  bar.dataset.v = stat.ver; bar.style.display = 'block';
-  bar.innerHTML = 'В игре настройки ' + esc(stat.ver) + ' — их поменяли на другом устройстве, а здесь есть свои неотправленные правки. ' +
+  if (store.get('colony.syncSkip', '') === gs) return;
+  const bar = $('syncBar'); if (!bar || bar.dataset.v === gs) return;
+  bar.dataset.v = gs; bar.style.display = 'block';
+  bar.innerHTML = 'В игре настройки ' + esc(stat.ver) + ' — их отправили с другого устройства, а здесь есть свои неотправленные правки. ' +
     '<button class="go" id="syncTake">Взять из игры</button> <button id="syncKeep">Оставить мои</button>';
   $('syncTake').addEventListener('click', () => { takeGame(); bar.style.display = 'none'; });
-  $('syncKeep').addEventListener('click', () => { store.set('colony.syncSkip', stat.ver); bar.style.display = 'none'; });
+  $('syncKeep').addEventListener('click', () => { store.set('colony.syncSkip', gs); bar.style.display = 'none'; });
 }
 // Был респавн: старые колонии, новые базы и исследователи по базам больше не нужны; карта — от новой базы
 // Две независимые приметы: новая эпоха из игры или ни одного прежнего хаба среди нынешних (если игра респавн не заметила)
@@ -441,7 +444,8 @@ function takeGame() {
   CREW = JSON.parse(JSON.stringify({ w: g.workersByBase || {}, h: g.haulersByBase || {}, c: g.couriersAt || {}, l: g.lhaulersAt || {}, p: g.pioneersAt || {} })); saveCrew();
   REM = JSON.parse(JSON.stringify(g.remotes || {})); RES = JSON.parse(JSON.stringify(g.researchersByBase || {})); NB = JSON.parse(JSON.stringify(g.newBases || {}));
   save(); store.set('colony.remotes', REM); store.set('colony.resByBase', RES); store.set('colony.newBases', NB);
-  store.set('colony.rev', { major: VER, minor: +gMin, cfg: JSON.stringify(cfgFull()) });
+  store.set('colony.rev', { major: VER, minor: String(stat.ver).split('.')[0] === VER ? +gMin : 0, cfg: JSON.stringify(cfgFull()) });
+  if (g.sid) knowSid(g.sid);
   renderForm(); build(); renderResCtl(); renderStats(); draw(); showAge();
   $('mapSt').textContent = 'Настройки взяты из игры (' + stat.ver + ')';
 }
@@ -493,12 +497,13 @@ function commitVer() {
   if (r.cfg !== null && r.cfg !== cur) r.minor++;
   r.cfg = cur; store.set('colony.rev', r); build(); showAge();
 }
-function build() {
+// sid — метка отправки: игра хранит её в настройках, по ней сайт узнаёт, что настройки отправили с другого устройства
+function build(sid) {
   setTimeout(showAge, 0);
   const v = pendingVer();
   $('verNow').textContent = v;
   if (!TPL) return;
-  $('code').value = TPL.split('/*VER*/').join(v).replace('/*CFG*/', JSON.stringify(cfgFull(), null, 2));
+  $('code').value = TPL.split('/*VER*/').join(v).replace('/*CFG*/', JSON.stringify(Object.assign(cfgFull(), sid ? { sid } : {}), null, 2));
   $('cfg').value = JSON.stringify({ app: 'screeps-colony', ver: VER, settings: S, remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA, builds: BLD, razes: RAZE, crew: CREW, recon: REC, armies: ARMY }, null, 1);
   renderRules();
 }
@@ -563,7 +568,7 @@ function copy(ta, st) {
   const fallback = () => { const el = $(ta); el.focus(); el.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} done(ok); };
   try { navigator.clipboard.writeText($(ta).value).then(() => done(true), fallback); } catch (e) { fallback(); }
 }
-$('copyCode').addEventListener('click', () => { if (!TPL) return; copy('code', 'codeSt'); commitVer(); });
+$('copyCode').addEventListener('click', () => { if (!TPL) return; const sid = newSid(); build(sid); copy('code', 'codeSt'); knowSid(sid); commitVer(); });
 
 // ---------- Отправка в игру ----------
 // ---------- Вход по паролю (проверяет сам воркер) ----------
@@ -719,7 +724,8 @@ async function sendToGame(st) {
   if (!link.url) { st.textContent = 'Сначала впиши адрес посредника во вкладке «Подключение»'; return false; }
   if (!pass) { needLogin('Войди, чтобы отправить код'); st.textContent = 'Нужен пароль'; return false; }
   if (!(await confirmSend())) { st.textContent = 'Отправка отменена'; return false; }
-  const v = pendingVer();
+  const v = pendingVer(), sid = newSid();
+  build(sid);
   st.textContent = 'Отправляю…'; $('sendCode').disabled = true;
   let ok = false;
   try {
@@ -730,6 +736,7 @@ async function sendToGame(st) {
     if (d.locked) throw new Error(d.error);
     if (!d.ok) throw new Error(d.error || 'не получилось');
     store.set('colony.sentVer', { v, at: Date.now() });
+    knowSid(sid);
     commitVer();
     st.textContent = 'Версия ' + v + ' отправлена в ветку ' + d.branch + '. В игре заработает со следующего тика.';
     ok = true;
