@@ -1956,9 +1956,9 @@ function gearBtn(num, scope) {
 }
 // Меню: сколько каких крипов в одной комнате — хабе, узле или новом хабе
 let crewNum = null, crewScope = 'h';
-function openCrew(num, scope) { crewNum = num; crewScope = scope || 'h'; hidePop(); renderCrew(); $('crewBg').style.display = 'flex'; }
+function openCrew(num, scope) { idleNum = null; crewNum = num; crewScope = scope || 'h'; hidePop(); renderCrew(); $('crewBg').style.display = 'flex'; }
 function closeCrew() { crewNum = null; $('crewBg').style.display = 'none'; }
-$('crewBg').addEventListener('click', e => { if (e.target === $('crewBg')) closeCrew(); });
+$('crewBg').addEventListener('click', e => { if (e.target === $('crewBg')) { idleNum = null; closeCrew(); } });
 function renderCrew() {
   if (crewNum === null) return;
   const s = live && live.stats, b = s && s.bases.find(x => x.num === crewNum), box = $('crewBox');
@@ -2003,11 +2003,44 @@ function renderCrew() {
   box.append(el('p', '', 'В игру изменения уйдут кнопкой «Отправить в игру» во вкладке «Код».'), bar);
 }
 // Перерисовка сводки не сбивает прокрутку: на время пересборки держим высоту страницы, потом возвращаем позицию
+// ---------- Простои кластера за последние 1500 тиков ----------
+let idleNum = null;
+function openIdle(num) { idleNum = num; crewNum = null; hidePop(); renderIdle(); $('crewBg').style.display = 'flex'; }
+function renderIdle() {
+  if (idleNum === null) return;
+  const s = live && live.stats, b = s && s.bases.find(x => x.num === idleNum), box = $('crewBox');
+  if (!b) return;
+  const I = live.idle || {}, T = live.idleT || 0, g = k => I[k] || 0;
+  const n0 = v => Math.round(v).toLocaleString('ru-RU');
+  const share = (idle, all) => !all ? 'не было ни одного' : Math.round(idle / all * 100) + '% времени · в среднем ' + (idle / Math.max(1, T)).toFixed(1) + ' из ' + (all / Math.max(1, T)).toFixed(1) + ' крипов';
+  box.textContent = '';
+  box.append(el('h3', '', 'Простои · кластер ' + b.num), el('p', '', T ? 'За последние ' + n0(T) + ' тиков' + (T < 1400 ? ' (счёт начался недавно)' : '') + '.' : 'Данных пока нет — нужен код 90 в игре.'));
+  const row = (name, val) => { const r = el('div', 'cRow'), nm = el('div', 'nm'); nm.append(document.createTextNode(name), el('small', '', val)); r.append(nm); box.append(r); };
+  box.append(el('h4', '', 'Хаб ' + b.num + ' · ' + b.room));
+  row('Носильщики без дела', share(g(b.num + '|hIdle'), g(b.num + '|hAll')));
+  row('Носильщики вернули в тот же контейнер', g(b.num + '|hBack') ? g(b.num + '|hBack') + ' раз, ' + n0(g(b.num + '|hBackE')) + ' энергии' : 'ни разу');
+  row('Хранилище: положили носильщики', n0(g(b.num + '|stIn')) + ' энергии');
+  row('Хранилище: взяли носильщики', n0(g(b.num + '|stOutH')) + ' энергии');
+  row('Хранилище: взяли рабочие', n0(g(b.num + '|stOutW')) + ' энергии');
+  for (const c of b.colonies || []) {
+    box.append(el('h4', '', 'Узел ' + b.num + '.' + colNum(c.room) + ' · ' + c.room));
+    const la = g(c.room + '|lAll'), ca = g(c.room + '|cAll');
+    if (la) {
+      row('Дальнобойщики ждут у полного контейнера хаба', share(g(c.room + '|lHub'), la));
+      row('Дальнобойщики ждут энергию в узле', share(g(c.room + '|lSrc'), la));
+    }
+    if (ca) row('Курьеры без дела', share(g(c.room + '|cIdle'), ca));
+    if (!la && !ca) box.append(el('p', '', 'Курьеров и дальнобойщиков за это время не было.'));
+  }
+  const bar = el('div', 'bar'); bar.style.marginTop = '12px';
+  const ok = el('button', 'go', 'Закрыть'); ok.addEventListener('click', () => { idleNum = null; closeCrew(); }); bar.append(ok);
+  box.append(bar);
+}
 function renderStats() {
   const pnl = $('p-stats'), y = window.scrollY;
   pnl.style.minHeight = pnl.offsetHeight + 'px';
   hidePop();
-  try { renderStatsInner(); } finally {
+  try { renderStatsInner(); if (idleNum !== null) renderIdle(); } finally {
     pnl.style.minHeight = '';
     if (window.scrollY !== y) window.scrollTo(0, y);
   }
@@ -2106,6 +2139,7 @@ function renderStatsInner() {
     for (const [n, pct, sp, wt, hd] of b.busy || []) fact('Спавн ' + n + ' занят', pct + '% за 1500 тиков' + (sp !== undefined ? ' (спавнит ' + sp + '%, ждёт энергию ' + wt + '%' + (hd !== undefined ? ', держит под смену ' + hd + '%' : '') + ')' : '')); facts.lastChild.className = 'wide';
     box.append(facts);
     box.append(crew);
+    { const ib = el('button', '', 'Простои'); ib.style.margin = '6px 0'; ib.addEventListener('click', () => openIdle(b.num)); box.append(ib); }
     renderSources(b.sources, box);
     }
     // Вкладка узла
