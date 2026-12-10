@@ -1,5 +1,5 @@
 /*@COLONY{
- "major": "87",
+ "major": "88",
  "fields": [
   {
    "g": "Рабочие",
@@ -374,7 +374,7 @@
   },
   {
    "t": "Охранники",
-   "h": "<p>Число задаётся в «Сводке» (кнопка ⚙ в рамке с крипами), по умолчанию 0; охранники появляются, когда вместимость хаба ≥ 690. В очереди спавна — после узлов, перед исследователями.</p><ul><li><b>Тело</b> (первым выбивают первое): TOUGH, ATTACK, RANGED_ATTACK, MOVE ×4, HEAL — 690.</li><li><b>Тревога</b> — враг в хабе или его узле. Все охранники идут: сначала в хаб, потом в узел, где врага заметили раньше. В другие кластеры не ходят.</li><li><b>Цель</b> — враг с наименьшим процентом здоровья. Каждый решает по своим целым частям: есть ATTACK — вплотную, бьёт и стреляет (ранен — лечится и стреляет); ATTACK выбит — держит 3 клетки и стреляет; бить нечем — держится в 6 клетках от врагов и лечится. Массовую атаку не используют.</li><li><b>Без тревоги</b> лечат раненых своих во всех комнатах кластера, иначе дежурят: по комнатам кластера, куда могут прийти инвейдеры (есть выход в комнату не под чьим контролем или резервом), поровну. Если таких нет — в комнате «Охранять здесь» из меню на карте, иначе в хабе.</li><li><b>Военное положение</b> — в узле враг с ATTACK или RANGED_ATTACK: курьеры, дальнобойщики, разведчик и рабочие на выезде держатся в 6 клетках, отходя к хабу; некуда — идут домой. Дошли до хаба — курьер становится рабочим, дальнобойщик — носильщиком. Шахтёры и клеймер работают дальше.</li></ul>"
+   "h": "<p>Число задаётся в «Сводке» (кнопка ⚙ в рамке с крипами), по умолчанию 0; охранники появляются, когда вместимость хаба ≥ 690. В очереди спавна — после узлов, перед исследователями.</p><ul><li><b>Тело</b> (первым выбивают первое): TOUGH, ATTACK, RANGED_ATTACK, MOVE ×4, HEAL — 690.</li><li><b>Тревога</b> — враг в хабе или его узле. Все охранники идут: сначала в хаб, потом в узел, где врага заметили раньше. В другие кластеры не ходят.</li><li><b>Цель</b> — враг с наименьшим процентом здоровья. Каждый решает по своим целым частям: есть ATTACK — вплотную, бьёт и стреляет (ранен — лечится и стреляет); ATTACK выбит — держит 3 клетки и стреляет; бить нечем — держится в 6 клетках от врагов и лечится. Массовую атаку не используют.</li><li><b>Без тревоги</b> лечат раненых своих во всех комнатах кластера, иначе дежурят: по комнатам кластера, куда могут прийти инвейдеры (есть выход в комнату не под чьим контролем или резервом), поровну. Если таких нет — в комнате «Охранять здесь» из меню на карте, иначе в хабе.</li><li><b>Военное положение</b> — в узле враг с ATTACK или RANGED_ATTACK: курьеры, дальнобойщики, разведчик и рабочие на выезде держатся в 6 клетках, отходя к хабу; некуда — идут домой. Дошли до хаба — курьер становится рабочим, дальнобойщик — носильщиком. Шахтёры и клеймер работают дальше.</li><li><b>Кого бьют:</b> если где-то в кластере есть вооружённые враги — идут сначала к ним; если вооружённых нет — к любым, мирных тоже бьют. В комнате — сначала вооружённых (самого побитого), потом остальных.</li></ul>"
   },
   {
    "t": "Статистика источников",
@@ -395,6 +395,10 @@
   {
    "t": "Разведка",
    "h": "<ul><li>На карте у любой не своей комнаты (не хаба) есть кнопка <b>«Разведка»</b>. По ней строится разведчик (одна часть MOVE) в ближайшем к этой комнате по пути хабе — раньше носильщиков и рабочих, сразу после шахтёров.</li><li>Разведчик один на всех. Идёт в выбранную комнату и остаётся там, в стороне от источников и контроллера. По пути записывает, что видит в каждой комнате: владелец или резерв, уровень, безопасный режим, источники, минерал, вражеские башни, спавны, экстеншены, рампарты и крипы. Это видно в меню комнаты на карте (последние 30 комнат).</li><li>От вооружённых врагов ближе 5 клеток уходит на 6; когда отпустят — возвращается к цели.</li><li>Погиб или умер — нового по этому заказу не строят. Нажал «Разведка» на другой комнате — живой разведчик идёт туда, а если живого нет — строится новый.</li><li>«Отменить разведку» — разведчик остаётся, где стоит, и ждёт нового заказа.</li></ul>"
+  },
+  {
+   "t": "Армия",
+   "h": "<ul><li>В меню хаба на карте — <b>«Армия»</b>: сколько воинов и клетка сбора. Клетку можно поставить в любой комнате, хоть далеко за границами, и переставлять когда угодно.</li><li>Воины — с телом охранника (TOUGH, ATTACK, RANGED_ATTACK, 4 MOVE, HEAL, 690 энергии), строятся в своём хабе после охранников, пока их меньше заданного числа. Погибших заменяют.</li><li>Идут к клетке. В пути лечат себя и отстреливаются от тех, кто рядом, но не задерживаются.</li><li>В комнате клетки бьют всех врагов: сначала вооружённых крипов и башни, потом остальных крипов, потом чужие постройки (кроме контроллера) — каждый раз ближайших к клетке. Из этой комнаты не выходят.</li><li>Врагов нет — лечат своих в этой комнате, иначе стоят у клетки.</li><li><b>«Расформировать армию»</b> — воины становятся охранниками своего хаба.</li></ul>"
   }
  ]
 }
@@ -580,6 +584,7 @@ module.exports.loop = function () {
     else if (role === 'researcher') runResearcher(c, loot);
     else if (role === 'lhauler') { if (!fleeArmed(c) && !runLoot(c, loot)) runLHauler(c, res); }
     else if (role === 'recon') runRecon(c);
+    else if (role === 'soldier') runSoldier(c);
   }
 
   trackSources();
@@ -737,6 +742,13 @@ function runBase(room, spawns, b, ri) {
   if (gNeed > 0 && room.energyCapacityAvailable >= bodyCost(GUARD_BODY) &&
       Object.values(Game.creeps).filter(c => c.memory.role === 'guard' && c.memory.home === room.name).length < gNeed) {
     if (fits(GUARD_BODY)) make(GUARD_BODY, 'g', { role: 'guard' });
+    return;
+  }
+  // 6½. Армия хаба: столько воинов, сколько задал игрок
+  const army = armyOf(num);
+  if (army && army.n > 0 && room.energyCapacityAvailable >= bodyCost(GUARD_BODY) &&
+      Object.values(Game.creeps).filter(c => c.memory.role === 'soldier' && c.memory.num === num).length < army.n) {
+    if (fits(GUARD_BODY)) make(GUARD_BODY, 'a', { role: 'soldier', num: num });
     return;
   }
   // 7. Исследователи — последними
@@ -2318,9 +2330,11 @@ function trackThreats() {
   for (const rn in th) if (!all.has(rn) || Game.time - th[rn].t > 20) delete th[rn];
 }
 // Куда идут все охранники базы: сначала база, потом колония, где врага заметили раньше
+// Вооружённые враги где-то в кластере — сначала к ним; нет — к любым (мирным тоже)
 function alarmRoom(num) {
-  const th = Memory.threat || {}, rooms = baseRooms(num).filter(rn => th[rn]);
-  if (!rooms.length) return null;
+  const th = Memory.threat || {}, all = baseRooms(num).filter(rn => th[rn]);
+  if (!all.length) return null;
+  const armed = all.filter(rn => th[rn].armed), rooms = armed.length ? armed : all;
   if (rooms[0] === baseRooms(num)[0]) return rooms[0];
   return rooms.sort((a, b) => th[a].start - th[b].start)[0];
 }
@@ -2347,6 +2361,7 @@ function dutyRoom(c) {
   return list[Math.max(0, mates.indexOf(c.name)) % list.length];
 }
 const pct = c => c.hits / c.hitsMax;
+const isArmed = h => h.getActiveBodyparts(ATTACK) + h.getActiveBodyparts(RANGED_ATTACK) > 0 ? 1 : 0;
 function fleeFrom(c, enemies, range) {
   const r = PathFinder.search(c.pos, enemies.map(e => ({ pos: e.pos, range: range })), { flee: true, maxRooms: 2 });
   if (r.path.length) { c.move(c.pos.getDirectionTo(r.path[0])); return true; }
@@ -2365,8 +2380,10 @@ function runGuard(c) {
     }
     const enemies = c.room.find(FIND_HOSTILE_CREEPS);
     if (!enemies.length) { if (H && hurt) c.heal(c); say(c, 'guard'); return; }
-    const target = enemies.slice().sort((a, b) => pct(a) - pct(b))[0];
-    const inRange = enemies.filter(e => c.pos.getRangeTo(e) <= 3).sort((a, b) => pct(a) - pct(b));
+    // Сначала вооружённые (самый побитый из них), нет таких — любой, самый побитый
+    const armedE = enemies.filter(isArmed), pool = armedE.length ? armedE : enemies;
+    const target = pool.slice().sort((a, b) => pct(a) - pct(b))[0];
+    const inRange = enemies.filter(e => c.pos.getRangeTo(e) <= 3).sort((a, b) => (isArmed(b) - isArmed(a)) || (pct(a) - pct(b)));
     const d = c.pos.getRangeTo(target);
     if (A) {
       // Ближний бой: вплотную к самому побитому
@@ -2411,6 +2428,57 @@ function runGuard(c) {
   if (m.spot && (c.pos.x !== m.spot[0] || c.pos.y !== m.spot[1])) c.moveTo(m.spot[0], m.spot[1], { reusePath: 20 });
   say(c, 'guard');
 }
+// ---------- Армия ----------
+// CFG.armies = { номер хаба: { n: сколько воинов, rn, x, y — клетка сбора } }. Тело — как у охранника.
+// В комнате клетки бьют всех врагов: сначала вооружённых крипов и башни, потом остальных крипов и постройки — ближайших к клетке.
+// Врагов нет — лечат своих в этой комнате, из неё не выходят, стоят у клетки. Армию расформировали — становятся охранниками.
+function armyOf(num) { const a = plansOk() && CFG.armies && CFG.armies[num]; return a && a.rn ? a : null; }
+function runSoldier(c) {
+  const m = c.memory, a = armyOf(m.num);
+  if (!a) { m.role = 'guard'; delete m.num; m.spot = null; return; } // расформировали
+  const A = c.getActiveBodyparts(ATTACK), RA = c.getActiveBodyparts(RANGED_ATTACK), H = c.getActiveBodyparts(HEAL);
+  const hurt = c.hits < c.hitsMax, flag = new RoomPosition(a.x, a.y, a.rn);
+  const inside = c.pos.x > 0 && c.pos.y > 0 && c.pos.x < 49 && c.pos.y < 49;
+  if (c.room.name !== a.rn || !inside) {
+    // В пути: лечим себя, отстреливаемся от тех, кто рядом
+    if (H && hurt) c.heal(c);
+    const near = c.pos.findInRange(FIND_HOSTILE_CREEPS, 3); if (RA && near.length) c.rangedAttack(near.sort((x, y) => pct(x) - pct(y))[0]);
+    c.moveTo(flag, { reusePath: 20, range: 1 }); say(c, 'travel'); return;
+  }
+  const foes = c.room.find(FIND_HOSTILE_CREEPS);
+  const towers = c.room.find(FIND_HOSTILE_STRUCTURES, { filter: s => s.structureType === STRUCTURE_TOWER });
+  const near = (list) => list.slice().sort((x, y) => flag.getRangeTo(x) - flag.getRangeTo(y))[0];
+  let target = near(foes.filter(isArmed).concat(towers)) || near(foes);
+  if (!target) target = near(c.room.find(FIND_HOSTILE_STRUCTURES, { filter: s => s.structureType !== STRUCTURE_CONTROLLER && s.hits }));
+  if (target) {
+    const d = c.pos.getRangeTo(target);
+    if (A) {
+      if (d > 1) c.moveTo(target, { reusePath: 0 });
+      const adj = d <= 1 ? target : foes.filter(e => c.pos.isNearTo(e)).sort((x, y) => (isArmed(y) - isArmed(x)) || (pct(x) - pct(y)))[0];
+      if (H && hurt && !adj) c.heal(c); else if (adj) c.attack(adj); else if (H && hurt) c.heal(c);
+      if (RA) { const r3 = d <= 3 ? target : foes.filter(e => c.pos.getRangeTo(e) <= 3).sort((x, y) => isArmed(y) - isArmed(x))[0]; if (r3) c.rangedAttack(r3); }
+    } else if (RA) {
+      if (d > 3) c.moveTo(target, { reusePath: 0, range: 3 });
+      else if (d < 3 && foes.some(isArmed)) fleeFrom(c, foes.filter(isArmed), 3);
+      if (d <= 3) c.rangedAttack(target);
+      if (H && hurt) c.heal(c);
+    } else if (H && hurt) c.heal(c);
+    say(c, 'attack'); return;
+  }
+  // Врагов нет: лечим своих в этой комнате, потом — к клетке
+  if (H && hurt) { c.heal(c); }
+  if (H) {
+    const pat = c.pos.findClosestByRange(FIND_MY_CREEPS, { filter: x => x.hits < x.hitsMax && x !== c });
+    if (pat) {
+      if (c.pos.isNearTo(pat)) { if (!hurt) c.heal(pat); }
+      else { c.moveTo(pat, { reusePath: 5 }); if (!hurt && c.pos.getRangeTo(pat) <= 3) c.rangedHeal(pat); }
+      say(c, 'heal'); return;
+    }
+  }
+  if (c.pos.getRangeTo(flag) > 1) c.moveTo(flag, { reusePath: 20, range: 1 });
+  say(c, 'guard');
+}
+
 // Военное положение: в комнате вооружённый враг — гражданский держит 6 клеток и отходит к базе; прижали или дошёл до базы — меняет профессию
 function fleeArmed(c) {
   const m = c.memory, th = Memory.threat && Memory.threat[c.room.name];
@@ -2862,12 +2930,13 @@ function bodyStr(c) {
 function taskOf(c) { return c.memory.s || ''; }
 
 function makeStats() {
-  const roles = {}, hsz = {}, wsz = {}, gtot = {};
+  const roles = {}, hsz = {}, wsz = {}, gtot = {}, stot = {};
   let total = 0;
   for (const name in Game.creeps) {
     const m = Game.creeps[name].memory;
     total++;
     // В карточке базы — только те, кто работает в комнате базы; колонии и новые базы считают своих сами
+    if (m.role === 'soldier') { stot[m.home] = (stot[m.home] || 0) + 1; continue; }
     if (m.troom || m.found || m.remote || m.role === 'recon') continue;
     if (m.role === 'guard') { gtot[m.home] = (gtot[m.home] || 0) + 1; if (Game.creeps[name].room.name !== m.home) continue; } // охранник — там, где сейчас стоит
     const r = roles[m.home] || (roles[m.home] = {});
@@ -2902,7 +2971,7 @@ function makeStats() {
       storage: room.storage ? [room.storage.store[RESOURCE_ENERGY], room.storage.store.getCapacity()] : null,
       bld: (Memory.rooms[rn] && Memory.rooms[rn].bld) || [],
       // Рабочие и носильщики по размерам: { комплектов в крипе: сколько таких }
-      hSizes: hsz[rn] || {}, wSizes: wsz[rn] || {}, guards: gtot[rn] || 0,
+      hSizes: hsz[rn] || {}, wSizes: wsz[rn] || {}, guards: gtot[rn] || 0, soldiers: stot[rn] || 0,
       wWork: !(roomContainers(room).all.length >= 2 && Memory.rooms[rn] && Memory.rooms[rn].wWork === false), // false — рабочим нечего делать, новых не спавним
       researchers: researchersFor(byRoom[rn].num),
       sources: room.find(FIND_SOURCES).map(s => [s.pos.x, s.pos.y].concat(sourceStat(rn, s))),
