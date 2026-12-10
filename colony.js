@@ -1,5 +1,5 @@
 /*@COLONY{
- "major": "82",
+ "major": "83",
  "fields": [
   {
    "g": "Рабочие",
@@ -537,7 +537,7 @@
   },
   {
    "t": "Вместимость {containerFromCap}: контейнеры",
-   "h": "<p>Порядок стройки: экстеншены → контейнеры у всех источников → туннели → контейнер у контроллера.</p><ul><li><b>У источника</b> контейнер стоит через клетку. Код выбирает клетку, где рядом и с источником, и с контейнером есть {minersPerSource} мест для шахтёров, а если такой нет — где мест больше всего. При равенстве — ближе к спавну по пути (стены обходит, болото в 5 раз тяжелее равнины, дорога легче).</li><li><b>Туннели.</b> Если у источника мест меньше {minersPerSource}, после контейнеров у всех источников код строит дорогу на клетке стены рядом с источником и контейнером. Это дорого: 45 000 энергии на постройку (дорога 300 × 150) и около 0,15 энергии в тик на ремонт.</li><li><b>У контроллера</b> контейнер стоит через клетку от него, и только там, где между ними есть свободная клетка — чтобы можно было встать. Лучше там, где у контейнера хватит мест на 4 исследователей (на самом контейнере и рядом, откуда достают до контроллера); при равенстве — откуда путь до ближайшего контейнера у источника короче всего. Если через клетку места нет совсем — через две.</li></ul>"
+   "h": "<p>Порядок стройки: экстеншены → контейнеры у всех источников → туннели → контейнер у контроллера.</p><ul><li><b>У источника</b> контейнер стоит через клетку. Код выбирает клетку, где рядом и с источником, и с контейнером есть {minersPerSource} мест для шахтёров, а если такой нет — где мест больше всего. При равенстве — ближе к спавну по пути (стены обходит, болото в 5 раз тяжелее равнины, дорога легче).</li><li><b>Туннели.</b> Если у источника мест меньше {minersPerSource}, после контейнеров у всех источников код строит дорогу на клетке стены рядом с источником и контейнером. Это дорого: 45 000 энергии на постройку (дорога 300 × 150) и около 0,15 энергии в тик на ремонт.</li><li><b>У контроллера</b> контейнер стоит в 3 клетках от него (через две) — так носильщикам удобнее к нему подойти. Только там, где рядом с контейнером есть свободная клетка на шаг ближе к контроллеру — оттуда цепочка исследователей идёт к нему. Лучше там, где у контейнера хватит мест на 4 исследователей (на самом контейнере и рядом, откуда достают до контроллера); при равенстве — откуда путь до ближайшего контейнера у источника короче всего. Если в 3 клетках места нет совсем — в 2.</li></ul>"
   },
   {
    "t": "Шахтёры",
@@ -653,6 +653,7 @@ module.exports.loop = function () {
     for (const name in Memory.creeps) if (!Game.creeps[name]) delete Memory.creeps[name];
   }
   numberSpawns();
+  runRazes();
   if (Game.time % 10 === 5) rebalance();
 
   // Один проход: считаем крипов по базам, шахтёров по контейнерам и брони носильщиков
@@ -1754,6 +1755,25 @@ function runHauler(c, res) {
 
 // ---------- Большие постройки: по одной и только когда в комнате нет стройки ----------
 
+// ---------- Снос с сайта: CFG.razes = { комната: [{ t: тип, x, y, n: номер приказа, cs: 1 — стройплощадка }] } ----------
+// Каждый приказ выполняется один раз: результат по номеру лежит в Memory.razed (сайт видит его в сводке).
+// Если потом на этом месте снова что-то построят — приказ уже выполнен и второй раз не сносит.
+function runRazes() {
+  const all = plansOk() ? CFG.razes || {} : {}, done = Memory.razed || (Memory.razed = {}), alive = {};
+  for (const rn in all) for (const q of all[rn]) {
+    alive[q.n] = 1;
+    if (done[q.n] !== undefined) continue;
+    const room = Game.rooms[rn]; if (!room) continue; // нет обзора — ждём
+    let res = OK;
+    if (q.cs) { const s = room.lookForAt(LOOK_CONSTRUCTION_SITES, q.x, q.y).find(s => s.structureType === q.t && s.my); if (s) res = s.remove(); }
+    else { const s = room.lookForAt(LOOK_STRUCTURES, q.x, q.y).find(s => s.structureType === q.t); if (s) res = s.destroy(); }
+    if (res === ERR_BUSY) continue; // в комнате враги — игра не даёт сносить, пробуем дальше
+    done[q.n] = res;
+    if (res === OK && q.t === STRUCTURE_ROAD) { const h = Memory.rooms[rn] && Memory.rooms[rn].heat; if (h) delete h[q.x * 50 + q.y]; } // очки дороги с нуля
+  }
+  for (const n in done) if (!alive[n]) delete done[n];
+}
+
 // ---------- Постройки, заданные на сайте: CFG.builds = { комната: [{ t: 'storage', x, y }] } ----------
 const BUILD_TYPES = { storage: STRUCTURE_STORAGE, container: STRUCTURE_CONTAINER };
 const BUILD_WALK = { container: true }; // по ним ходят — дорогу под ними не трогаем
@@ -1844,26 +1864,27 @@ function placeContainer(room, spawn, ctrl) {
     }
   }
 
-  // 3. У контроллера: через клетку от него, и чтобы между ними было где встать (свободная клетка рядом с обоими).
+  // 3. У контроллера: в 3 клетках от него (через две), чтобы носильщикам было удобно подойти; рядом с контейнером должна быть
+  //    свободная клетка на шаг ближе к контроллеру — оттуда цепочка исследователей идёт к нему.
   //    Лучше там, где у контейнера хватит мест на 4 исследователей (сам контейнер + соседние клетки),
-  //    при равенстве — ближе по пути к контейнеру у источника. Если через клетку места нет совсем — через две.
+  //    при равенстве — ближе по пути к контейнеру у источника. Если в 3 клетках места нет совсем — в 2.
   if (!cc.ctl && cc.srcList.length) {
     const goals = cc.srcList.map(c => ({ pos: c.pos, range: 1 }));
     const gapOk = (x, y) => {
       for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
         const gx = x + dx, gy = y + dy;
-        if (ctrl.pos.getRangeTo(gx, gy) === 1 && walkable(room, gx, gy) &&
+        if (ctrl.pos.getRangeTo(gx, gy) === ctrl.pos.getRangeTo(x, y) - 1 && walkable(room, gx, gy) &&
             !room.lookForAt(LOOK_STRUCTURES, gx, gy).some(s => s.structureType !== STRUCTURE_ROAD)) return true;
       }
       return false;
     };
-    for (const dist of [2, 3]) {
+    for (const dist of [3, 2]) {
       let best = null, bestSpots = 0, bestCost = Infinity;
       for (let dx = -dist; dx <= dist; dx++) for (let dy = -dist; dy <= dist; dy++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== dist) continue;
         const x = ctrl.pos.x + dx, y = ctrl.pos.y + dy;
         if (!freeTile(x, y) || cc.sources.some(s => s.pos.getRangeTo(x, y) <= 2)) continue;
-        if (dist === 2 && !gapOk(x, y)) continue;
+        if (!gapOk(x, y)) continue;
         let spots = 1; // сам контейнер
         for (let ax = -1; ax <= 1; ax++) for (let ay = -1; ay <= 1; ay++)
           if ((ax || ay) && ctrl.pos.getRangeTo(x + ax, y + ay) <= 3 && walkable(room, x + ax, y + ay)) spots++;
@@ -3208,7 +3229,7 @@ function writeMap() {
   for (const rn in Memory.watch || {}) { const w = Memory.watch[rn]; if (w.redT) watch[rn] = { redT: w.redT, hostile: w.hostile || null }; }
   const balert = {};
   for (const rn in Memory.rooms) { const a = Memory.rooms[rn].alert; if (a && Game.time - a.t <= 3000) balert[rn] = a; }
-  saveSegment(1, { epoch: Memory.epoch || 0, t: Game.time, at: Date.now(), staticT: Memory.mapStaticT, stats: makeStats(), rooms: rooms, col: col, found: found, watch: watch, balert: balert });
+  saveSegment(1, { epoch: Memory.epoch || 0, t: Game.time, razed: Memory.razed || {}, at: Date.now(), staticT: Memory.mapStaticT, stats: makeStats(), rooms: rooms, col: col, found: found, watch: watch, balert: balert });
 }
 
 function writeMapStatic() {

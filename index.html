@@ -419,6 +419,7 @@ function takeGame() {
   if (g.epoch !== undefined) { EPOCH = g.epoch; store.set('colony.epoch', EPOCH); }
   GBB = JSON.parse(JSON.stringify(g.guardsByBase || {})); GA = JSON.parse(JSON.stringify(g.guardAt || {})); saveGuards();
   BLD = JSON.parse(JSON.stringify(g.builds || {})); saveBld();
+  RAZE = JSON.parse(JSON.stringify(g.razes || {})); saveRaze();
   REM = JSON.parse(JSON.stringify(g.remotes || {})); RES = JSON.parse(JSON.stringify(g.researchersByBase || {})); NB = JSON.parse(JSON.stringify(g.newBases || {}));
   save(); store.set('colony.remotes', REM); store.set('colony.resByBase', RES); store.set('colony.newBases', NB);
   store.set('colony.rev', { major: VER, minor: +gMin, cfg: JSON.stringify(cfgFull()) });
@@ -438,11 +439,14 @@ let GBB = store.get('colony.guardsByBase', {}), GA = store.get('colony.guardAt',
 let BLD = store.get('colony.builds', {});
 const BUILD_KINDS = { storage: { name: 'Хранилище', lvl: 4, one: true }, container: { name: 'Контейнер', lvl: 0, note: 'до 5 в комнате вместе с автоматическими' } };
 const saveBld = () => store.set('colony.builds', BLD);
+// Снос с карты: { комната: [{ t: тип, x, y, n: номер приказа, cs: 1 — стройплощадка }] }. Игра выполняет каждый приказ один раз
+let RAZE = store.get('colony.razes', {});
+const saveRaze = () => store.set('colony.razes', RAZE);
 const saveGuards = () => { store.set('colony.guardsByBase', GBB); store.set('colony.guardAt', GA); }; // своё число исследователей у каждой базы
 // Эпоха — номер тика последнего респавна; планы колоний и баз в игре действуют только с той же эпохой
 let EPOCH = store.get('colony.epoch', null);
 let HR = store.get('colony.heatReset', 0); // метка сброса тепла дорог: новая — игра один раз обнуляет тепло
-const cfgFull = () => Object.assign({}, S, { remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA, builds: BLD }, EPOCH ? { epoch: EPOCH } : {}, HR ? { heatReset: HR } : {});
+const cfgFull = () => Object.assign({}, S, { remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA, builds: BLD, razes: RAZE }, EPOCH ? { epoch: EPOCH } : {}, HR ? { heatReset: HR } : {});
 function pendingVer() {
   const r = rev(), cur = JSON.stringify(cfgFull());
   return VER + '.' + (r.cfg !== null && r.cfg !== cur ? r.minor + 1 : r.minor);
@@ -458,7 +462,7 @@ function build() {
   $('verNow').textContent = v;
   if (!TPL) return;
   $('code').value = TPL.split('/*VER*/').join(v).replace('/*CFG*/', JSON.stringify(cfgFull(), null, 2));
-  $('cfg').value = JSON.stringify({ app: 'screeps-colony', ver: VER, settings: S, remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA, builds: BLD }, null, 1);
+  $('cfg').value = JSON.stringify({ app: 'screeps-colony', ver: VER, settings: S, remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA, builds: BLD, razes: RAZE }, null, 1);
   renderRules();
 }
 
@@ -603,6 +607,13 @@ function diffList() {
     out.push({ text: 'Постройки в ' + esc(rn) + ': ' + bText(a) + ' → <b>' + bText(b) + '</b>',
       undo: () => { if (a && a.length) BLD[rn] = JSON.parse(JSON.stringify(a)); else delete BLD[rn]; saveBld(); draw(); } });
   }
+  const oRz = old.razes || {}, rzText = l => { const a = (l || []).filter(q => !razeDone(q)); return !a.length ? 'нет' : a.map(razeName).join('; '); };
+  for (const rn of [...new Set(Object.keys(oRz).concat(Object.keys(RAZE)))].sort()) {
+    const a = oRz[rn], b = RAZE[rn];
+    if (rzText(a) === rzText(b)) continue;
+    out.push({ text: 'Снести в ' + esc(rn) + ': ' + rzText(a) + ' → <b>' + rzText(b) + '</b>',
+      undo: () => { if (a && a.length) RAZE[rn] = JSON.parse(JSON.stringify(a)); else delete RAZE[rn]; saveRaze(); draw(); } });
+  }
   const oG = old.guardsByBase || {}, oA = old.guardAt || {};
   for (const num of [...new Set(Object.keys(oG).concat(Object.keys(GBB)))].sort((x, y) => x - y)) {
     const a = oG[num] || 0, b = GBB[num] || 0; if (a === b) continue;
@@ -672,7 +683,7 @@ async function sendToGame(st) {
 }
 $('copyCfg').addEventListener('click', () => copy('cfg', 'cfgSt'));
 $('doImp').addEventListener('click', () => {
-  try { const o = JSON.parse($('imp').value); S = clean(o.settings || o); if (o.remotes) { REM = o.remotes; store.set('colony.remotes', REM); } if (o.researchersByBase) { RES = o.researchersByBase; store.set('colony.resByBase', RES); } if (o.newBases) { NB = o.newBases; store.set('colony.newBases', NB); } if (o.guardsByBase) GBB = o.guardsByBase; if (o.guardAt) GA = o.guardAt; if (o.builds) { BLD = o.builds; saveBld(); } saveGuards(); save(); renderForm(); build(); draw(); $('impSt').textContent = 'Загружено'; $('imp').value = ''; }
+  try { const o = JSON.parse($('imp').value); S = clean(o.settings || o); if (o.remotes) { REM = o.remotes; store.set('colony.remotes', REM); } if (o.researchersByBase) { RES = o.researchersByBase; store.set('colony.resByBase', RES); } if (o.newBases) { NB = o.newBases; store.set('colony.newBases', NB); } if (o.guardsByBase) GBB = o.guardsByBase; if (o.guardAt) GA = o.guardAt; if (o.builds) { BLD = o.builds; saveBld(); } if (o.razes) { RAZE = o.razes; saveRaze(); } saveGuards(); save(); renderForm(); build(); draw(); $('impSt').textContent = 'Загружено'; $('imp').value = ''; }
   catch (e) { $('impSt').textContent = 'Не похоже на текст настроек'; }
 });
 
@@ -912,6 +923,7 @@ function up(e) {
   if (wasTap && pick) { pickTap(e); return; }
   if (wasTap) { const l = labelAt(e); if (l) { hideTip(); openRoomMenu(l, e); return; } }
   if (wasTap) { const h = bldAtTap(e); if (h) { hideTip(); openBldMenu(h, e); return; } }
+  if (wasTap) { const h = razeAtTap(e); if (h) { hideTip(); openRazeMenu(h, e); return; } }
   if (wasTap && e.pointerType !== 'mouse') showTip(e, true);
 }
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
@@ -1217,9 +1229,21 @@ function paint() {
       if (sent) { ctx.globalAlpha = .25; ctx.fillStyle = LOOK[q.t] || LOOK.site; ctx.fillRect(cx - s * .45, cy - s * .5, s * .9, s); ctx.globalAlpha = 1; }
     }
   }
+  // Снос: красный крест; не отправлено — пунктиром. Снесённое не рисуем
+  for (const rn in RAZE) {
+    const p = roomXY(rn); if (!p) continue;
+    const g = gameState(), sentL = (g && (g.cfg.razes || {})[rn]) || [];
+    for (const q of RAZE[rn]) {
+      if (razeRes(q) === 0) continue;
+      const cx = (p[0] * 50 + q.x + .5 - view.x) * s, cy = (p[1] * 50 + q.y + .5 - view.y) * s, d = s * .4;
+      ctx.lineWidth = Math.max(1.5, s * .12); ctx.strokeStyle = LOOK.enemy;
+      if (!sentL.some(o => o.n === q.n)) ctx.setLineDash([Math.max(2, s * .12), Math.max(2, s * .1)]);
+      ctx.beginPath(); ctx.moveTo(cx - d, cy - d); ctx.lineTo(cx + d, cy + d); ctx.moveTo(cx + d, cy - d); ctx.lineTo(cx - d, cy + d); ctx.stroke(); ctx.setLineDash([]);
+    }
+  }
   if (pick) {
     const p = roomXY(pick.rn);
-    if (p) { ctx.strokeStyle = pick.build ? '#4fd3ff' : '#5fd36f'; ctx.lineWidth = 3; ctx.strokeRect((p[0] * 50 - view.x) * s + 1.5, (p[1] * 50 - view.y) * s + 1.5, 50 * s - 3, 50 * s - 3); }
+    if (p) { ctx.strokeStyle = pick.raze ? LOOK.enemy : pick.build ? '#4fd3ff' : '#5fd36f'; ctx.lineWidth = 3; ctx.strokeRect((p[0] * 50 - view.x) * s + 1.5, (p[1] * 50 - view.y) * s + 1.5, 50 * s - 3, 50 * s - 3); }
   }
   // Граница каждой базы с её колониями — жёлтая линия по внешнему краю
   for (const group of baseGroups()) {
@@ -1295,9 +1319,10 @@ function openRoomMenu(l, e) {
     let ctl = '';
     if (F.some(x => x.id === 'researchers')) ctl += cnt('r', 'Исследователи', ((b.roles && b.roles.researcher) || 0) + '/' + resFor(b.num));
     if ((b.energyCap || 0) >= 690) ctl += cnt('g', 'Охранники', ((b.roles && b.roles.guard) || 0) + '/' + (GBB[b.num] || 0));
-    menu.innerHTML = '<b>' + esc(rn) + '</b>' + statBtn(rn) + '<p>Хаб ' + b.num + ' · кластер ' + b.num + '.</p>' + alertHtml(rn) + ctl + guardHere(rn, b.num) + '<div class="bar"><button class="go" id="bBuild">Построить</button><button id="rmClose">Закрыть</button></div><div class="status" id="rmSt"></div>';
+    menu.innerHTML = '<b>' + esc(rn) + '</b>' + statBtn(rn) + '<p>Хаб ' + b.num + ' · кластер ' + b.num + '.</p>' + alertHtml(rn) + ctl + guardHere(rn, b.num) + '<div class="bar"><button class="go" id="bBuild">Построить</button><button id="bRaze">Снести</button><button id="rmClose">Закрыть</button></div><div class="status" id="rmSt"></div>';
     bindAck(rn); bindGuardHere(rn, b.num);
     $('bBuild').addEventListener('click', () => buildMenu(rn));
+    $('bRaze').addEventListener('click', () => { pick = { rn, raze: true }; menu.style.display = 'none'; $('mapSt').textContent = 'Нажми постройку, которую снести в ' + rn + ' (нажатие вне комнаты — отмена)'; draw(); });
     menu.querySelectorAll('button[data-c]').forEach(bt => bt.addEventListener('click', () => {
       const d = +bt.dataset.d;
       if (bt.dataset.c === 'r') setResearchers(b.num, d); else { GBB[b.num] = Math.max(0, Math.min(20, (GBB[b.num] || 0) + d)); saveGuards(); build(); renderStats(); }
@@ -1476,6 +1501,62 @@ function openBldMenu(h, e) {
   menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, e.clientX - menu.offsetWidth / 2)) + 'px';
   menu.style.top = Math.max(8, Math.min(innerHeight - menu.offsetHeight - 8, e.clientY + 14)) + 'px';
 }
+// ---------- Снос с карты ----------
+// Результат приказа из игры: undefined — ещё не выполнен, 0 — снесено (или уже не было), иначе код ошибки игры
+function razeRes(q) { const r = live && live.razed; return r && r[q.n] !== undefined ? r[q.n] : undefined; }
+function razeDone(q) { return razeRes(q) !== undefined; }
+const razeName = q => (q.cs ? 'стройплощадка: ' : '') + (TYPES[q.t] || q.t) + ' ' + q.x + ',' + q.y;
+const RAZE_ERR = { '-1': 'комната не твоя — игра даёт сносить только в своих комнатах', '-4': 'в комнате враги' };
+// Что есть на клетке: постройки (кроме контроллера) и стройплощадки
+function razeTargets(rn, x, y) {
+  const out = [], sl = (stat && stat.rooms && stat.rooms[rn]) || [], lr = live && live.rooms && live.rooms[rn];
+  for (const o of sl) if (o[0] === x && o[1] === y && o[2] !== 'mineral' && o[2] !== 'controller') out.push({ t: o[2], x, y });
+  if (lr) for (const cs of lr.cs) if (cs[0] === x && cs[1] === y && cs[5]) out.push({ t: cs[2], x, y, cs: 1 });
+  return out;
+}
+function razeAdd(rn, q) {
+  // выполненные приказы убираем заодно — игра их уже сделала
+  const l = (RAZE[rn] || []).filter(o => !razeDone(o));
+  if (!l.some(o => o.t === q.t && o.x === q.x && o.y === q.y && !!o.cs === !!q.cs)) l.push(Object.assign({ n: Date.now() }, q));
+  RAZE[rn] = l; saveRaze(); build(); draw(); menu.style.display = 'none';
+  $('mapSt').textContent = 'Снести: ' + razeName(q) + ' в ' + rn + '. ' + SEND_HINT;
+}
+function razeChoose(rn, x, y, e) {
+  const list = razeTargets(rn, x, y);
+  if (!list.length) { $('mapSt').textContent = 'На клетке ' + x + ',' + y + ' нечего сносить'; return; }
+  if (list.length === 1) { razeAdd(rn, list[0]); return; }
+  menu.innerHTML = '<b>' + esc(rn) + ' ' + x + ',' + y + '</b><p>Что снести?</p>' + list.map((q, i) => '<div class="bar" style="margin:6px 0"><button data-rz="' + i + '">' + esc(razeName(q)) + '</button></div>').join('') + '<div class="bar"><button id="rmClose">Отмена</button></div>';
+  menu.querySelectorAll('button[data-rz]').forEach(b => b.addEventListener('click', () => razeAdd(rn, list[+b.dataset.rz])));
+  $('rmClose').addEventListener('click', () => { menu.style.display = 'none'; });
+  placeMenu(e);
+}
+function razeAtTap(e) {
+  const r = cv.getBoundingClientRect();
+  const wx = view.x + (e.clientX - r.left) / view.s, wy = view.y + (e.clientY - r.top) / view.s;
+  const rx = Math.floor(wx / 50), ry = Math.floor(wy / 50), x = Math.floor(wx - rx * 50), y = Math.floor(wy - ry * 50), rn = roomName(rx, ry);
+  const l = (RAZE[rn] || []).filter(q => q.x === x && q.y === y && razeRes(q) !== 0);
+  return l.length ? { rn, l } : null;
+}
+function openRazeMenu(h, e) {
+  const g = gameState(), sentL = (g && (g.cfg.razes || {})[h.rn]) || [];
+  menu.innerHTML = '<b>' + esc(h.rn) + '</b>' + h.l.map((q, i) => {
+    const res = razeRes(q), sent = sentL.some(o => o.n === q.n);
+    const st = res !== undefined ? 'не получилось: ' + (RAZE_ERR[res] || 'код ' + res) : sent ? 'отправлено, ждёт игры' : 'не отправлено в игру';
+    return '<p>Снести ' + esc(razeName(q)) + ' · ' + st + '</p><div class="bar"><button data-un="' + i + '">' + (res !== undefined ? 'Убрать' : 'Не сносить') + '</button></div>';
+  }).join('') + '<div class="bar"><button id="rmClose">Закрыть</button></div>';
+  menu.querySelectorAll('button[data-un]').forEach(b => b.addEventListener('click', () => {
+    const q = h.l[+b.dataset.un], l = (RAZE[h.rn] || []).filter(o => o !== q && !razeDone(o));
+    if (l.length) RAZE[h.rn] = l; else delete RAZE[h.rn];
+    saveRaze(); build(); draw(); menu.style.display = 'none'; $('mapSt').textContent = SEND_HINT;
+  }));
+  $('rmClose').addEventListener('click', () => { menu.style.display = 'none'; });
+  placeMenu(e);
+}
+function placeMenu(e) {
+  menu.style.display = 'block';
+  menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, e.clientX - menu.offsetWidth / 2)) + 'px';
+  menu.style.top = Math.max(8, Math.min(innerHeight - menu.offsetHeight - 8, e.clientY + 14)) + 'px';
+}
 // Выбор клетки спавна: меню закрывается, следующее нажатие в этой комнате ставит клетку
 let pick = null;
 function startPick(rn, base) {
@@ -1487,6 +1568,10 @@ async function pickTap(e) {
   const wx = view.x + (e.clientX - r.left) / view.s, wy = view.y + (e.clientY - r.top) / view.s;
   const rx = Math.floor(wx / 50), ry = Math.floor(wy / 50), x = Math.floor(wx - rx * 50), y = Math.floor(wy - ry * 50);
   const p = pick; pick = null;
+  if (p.raze) {
+    if (roomName(rx, ry) !== p.rn) { showAge(); draw(); return; }
+    razeChoose(p.rn, x, y, e); draw(); return;
+  }
   if (p.build) {
     if (roomName(rx, ry) !== p.rn || x < 1 || y < 1 || x > 48 || y > 48) { showAge(); draw(); return; }
     const l = BLD[p.rn] = BLD[p.rn] || [], q = { t: p.build.t, x, y };
