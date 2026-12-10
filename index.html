@@ -1806,7 +1806,7 @@ function newBaseCard(T) {
   fact('Этап', f ? FOUND_ST[f.st] || f.st : 'ждёт отправки');
   if (f && f.route.length) fact('Путь', f.route.join(' → ')).className = 'wide';
   if (f && f.claimer) fact('Клеймер сейчас в', f.claimer);
-  const cr = el('div', 'facts crew'); cr.append(gearBtn(q.base)); crewLine(cr, 'Строители', f ? f.pioneers : 0, crewFor('p', T));
+  const cr = el('div', 'facts crew'); cr.append(gearBtn(q.base, 'n:' + T)); crewLine(cr, 'Строители', f ? f.pioneers : 0, crewFor('p', T));
   if (f && f.err) fact('Спавн', 'на этой клетке поставить нельзя (код ' + f.err + ') — выбери другую в меню комнаты на карте').className = 'wide';
   box.append(facts, cr);
   for (const rn of (f && f.route) || []) {
@@ -1860,13 +1860,14 @@ function crewLine(box, name, have, need, sets, role, sizes) {
   if (sets) d.append(infoBtn(sizesPop(role, sizes)));
   box.append(d); return d;
 }
-function gearBtn(num) {
+// scope: 'h' — хаб, имя комнаты — узел, 'n:' + комната — новый хаб
+function gearBtn(num, scope) {
   const g = el('button', 'gear', '⚙'); g.setAttribute('aria-label', 'Сколько крипов'); g.title = 'Сколько крипов';
-  g.addEventListener('click', () => openCrew(num)); return g;
+  g.addEventListener('click', () => openCrew(num, scope)); return g;
 }
-// Меню: сколько каких крипов в кластере — хаб, его узлы и новые хабы, которые он основывает
-let crewNum = null;
-function openCrew(num) { crewNum = num; hidePop(); renderCrew(); $('crewBg').style.display = 'flex'; }
+// Меню: сколько каких крипов в одной комнате — хабе, узле или новом хабе
+let crewNum = null, crewScope = 'h';
+function openCrew(num, scope) { crewNum = num; crewScope = scope || 'h'; hidePop(); renderCrew(); $('crewBg').style.display = 'flex'; }
 function closeCrew() { crewNum = null; $('crewBg').style.display = 'none'; }
 $('crewBg').addEventListener('click', e => { if (e.target === $('crewBg')) closeCrew(); });
 function renderCrew() {
@@ -1874,7 +1875,10 @@ function renderCrew() {
   const s = live && live.stats, b = s && s.bases.find(x => x.num === crewNum), box = $('crewBox');
   if (!b) { closeCrew(); return; }
   box.textContent = '';
-  box.append(el('h3', '', 'Кластер ' + b.num + ': сколько крипов'), el('p', '', 'Числа сами не меняются. В комплектах — рабочие, носильщики и дальнобойщики.'));
+  const isNew = crewScope.startsWith('n:'), T0 = isNew ? crewScope.slice(2) : '', node = !isNew && crewScope !== 'h' ? (b.colonies || []).find(c => c.room === crewScope) : null;
+  if (!isNew && crewScope !== 'h' && !node) { closeCrew(); return; }
+  box.append(el('h3', '', (isNew ? 'Новый хаб · ' + T0 : node ? 'Узел ' + b.num + '.' + colNum(node.room) + ' · ' + node.room : 'Хаб ' + b.num + ' · ' + b.room) + ': сколько крипов'),
+    el('p', '', 'Числа сами не меняются.' + (isNew ? '' : node ? (node.mode === 2 ? ' Дальнобойщики — в комплектах.' : '') : ' Рабочие и носильщики — в комплектах.')));
   const changed = () => { build(); renderStats(); renderCrew(); };
   // row: имя, «есть», текущее «надо», как поставить, в комплектах ли, потолок, пояснение
   const row = (name, have, need, set, sets, max, note) => {
@@ -1889,20 +1893,20 @@ function renderCrew() {
     if (sets) r.append(btn('+5', 5));
     box.append(r);
   };
-  box.append(el('h4', '', 'Хаб ' + b.num + ' · ' + b.room));
+  if (crewScope === 'h') {
   row('Рабочие', sumSets(b.wSizes), crewFor('w', b.num), v => setCrew('w', b.num, v), true, 200);
   row('Носильщики', sumSets(b.hSizes), crewFor('h', b.num), v => setCrew('h', b.num, v), true, 200, (b.conts || 0) < 2 ? 'появятся, когда будет 2 контейнера' : '');
   const fr = F.find(x => x.id === 'researchers');
   if (fr) row('Исследователи', (b.roles && b.roles.researcher) || 0, resFor(b.num), v => { RES[b.num] = Math.max(fr.min, Math.min(fr.max, v)); store.set('colony.resByBase', RES); }, false, fr.max);
   row('Охранники', b.guards || 0, GBB[b.num] || 0, v => { GBB[b.num] = v; saveGuards(); }, false, 20, (b.energyCap || 0) < 690 ? 'появятся при вместимости 690' : '');
-  for (const c of b.colonies || []) {
-    box.append(el('h4', '', 'Узел ' + b.num + '.' + colNum(c.room) + ' · ' + c.room));
+  }
+  if (node) {
+    const c = node;
     if (c.mode === 2) row('Дальнобойщики', sumSets(c.lSizes), crewFor('l', c.room), v => setCrew('l', c.room, v), true, 200, 'работают, когда у источников стоят контейнеры');
     else row('Курьеры', (c.roles && c.roles.courier) || 0, crewFor('c', c.room), v => setCrew('c', c.room, v), false, 30);
   }
-  for (const T of Object.keys(NB).filter(T => NB[T].base === b.num && !s.bases.some(x => x.room === T))) {
-    const f = foundOf(T);
-    box.append(el('h4', '', 'Новый хаб · ' + T));
+  if (isNew) {
+    const T = T0, f = foundOf(T);
     row('Строители', f ? f.pioneers : 0, crewFor('p', T), v => setCrew('p', T, v), false, 30, 'работают, когда комната захвачена');
   }
   const bar = el('div', 'bar'); bar.style.marginTop = '12px';
@@ -1990,7 +1994,7 @@ function renderStatsInner() {
     fact('Экстеншены', b.ext + ' из ' + b.extMax); fact('Стройплощадки', b.sites);
     // Крипы этой комнаты — в отдельной рамке
     const crew = el('div', 'facts crew');
-    crew.append(gearBtn(b.num));
+    crew.append(gearBtn(b.num, 'h'));
     crewLine(crew, 'Рабочие', sumSets(b.wSizes), crewFor('w', b.num), true, 'worker', b.wSizes);
     if ((b.conts || 0) >= 2 || sumSets(b.hSizes)) crewLine(crew, 'Носильщики', sumSets(b.hSizes), crewFor('h', b.num), true, 'hauler', b.hSizes);
     if (F.some(x => x.id === 'researchers')) crewLine(crew, 'Исследователи', (b.roles && b.roles.researcher) || 0, resFor(b.num));
@@ -2018,7 +2022,7 @@ function renderStatsInner() {
       if (c.room !== rc) continue;
       const d = el('div', 'colony'), k = colKind(c.room);
       d.append(miniMap(b, c.room), el('b', '', 'Узел ' + b.num + '.' + colNum(c.room) + ' · ' + c.room + ' · ' + colLevel(c.room)));
-      const cr = el('div', 'sub crew'); cr.append(gearBtn(b.num));
+      const cr = el('div', 'sub crew'); cr.append(gearBtn(b.num, c.room));
       if (c.mode !== 2 || c.roles.courier) crewLine(cr, 'Курьеры', c.roles.courier || 0, crewFor('c', c.room));
       if (c.mode === 2 || sumSets(c.lSizes)) crewLine(cr, 'Дальнобойщики', sumSets(c.lSizes), crewFor('l', c.room), true, 'lhauler', c.lSizes);
       for (const r in c.roles) if (r !== 'courier' && r !== 'lhauler') crewLine(cr, ROLES_PL[r] || r, c.roles[r]);
