@@ -94,6 +94,8 @@
   <div class="status" id="lSt"></div>
 </form></div>
 <div id="diffBg"><div id="diffBox" role="dialog" aria-label="Что уйдёт в игру"></div></div>
+<div id="crewBg"><div id="crewBox" role="dialog" aria-label="Сколько крипов"></div></div>
+<div id="crewPop"></div>
 <style>
   #login{position:fixed;inset:0;z-index:40;display:none;background:var(--bg);align-items:flex-start;justify-content:center;padding:60px 16px}
   #loginBox{width:min(360px,100%);background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
@@ -139,6 +141,20 @@
   .facts div{white-space:nowrap;max-width:100%}
   .crew{border:1px solid var(--line);background:rgba(255,255,255,.04);border-radius:8px;padding:8px 10px;margin:8px 0}.facts div.wide{white-space:normal;flex-basis:100%}.facts em{font-style:normal;color:var(--mute)}
   .crew>div{flex-basis:100%;white-space:normal}
+  .crew{position:relative;padding-right:52px}.crew em{font-style:normal;color:var(--mute)}
+  .crew .gear{position:absolute;top:4px;right:4px;min-height:40px;width:42px;padding:0;font-size:22px;line-height:1;flex-basis:auto}
+  .info{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:8px;border-radius:50%;border:1px solid var(--mute);color:var(--mute);font:italic 700 13px Georgia,serif;cursor:help;vertical-align:middle;user-select:none}
+  #crewPop{position:fixed;z-index:35;display:none;background:#101213;border:1px solid var(--line);border-radius:10px;padding:8px 12px;box-shadow:0 6px 20px rgba(0,0,0,.5);font-size:15px}
+  #crewPop div{display:flex;align-items:center;gap:8px;margin:3px 0;white-space:nowrap}
+  #crewBg{position:fixed;inset:0;z-index:30;display:none;background:rgba(0,0,0,.6);align-items:flex-start;justify-content:center;padding:16px 8px;overflow-y:auto}
+  #crewBox{width:min(460px,100%);background:#101213;border:1px solid var(--line);border-radius:14px;padding:14px 16px;font-size:15px}
+  #crewBox h3{color:var(--energy);font:700 19px "Exo 2",sans-serif;margin:0 0 6px}
+  #crewBox h4{margin:14px 0 2px;font:600 16px "Exo 2",sans-serif;color:var(--ink)}
+  #crewBox p{color:var(--mute);margin:6px 0}
+  .cRow{display:flex;align-items:center;gap:6px;border-top:1px solid var(--line);padding:6px 0}
+  .cRow .nm{flex:1;min-width:0}.cRow .nm small{display:block;color:var(--mute);font-size:13px}
+  .cRow button{min-height:40px;min-width:40px;padding:0 6px;font-size:16px}
+  .cRow input{width:56px !important;min-height:40px;text-align:center;padding:0 4px}
   .meter.cy{margin:0 0 12px}.facts.crew{gap:6px 18px}
 </style>
 <section class="panel" id="p-stats"><div class="wrap page">
@@ -420,6 +436,7 @@ function takeGame() {
   GBB = JSON.parse(JSON.stringify(g.guardsByBase || {})); GA = JSON.parse(JSON.stringify(g.guardAt || {})); saveGuards();
   BLD = JSON.parse(JSON.stringify(g.builds || {})); saveBld();
   RAZE = JSON.parse(JSON.stringify(g.razes || {})); saveRaze();
+  CREW = JSON.parse(JSON.stringify({ w: g.workersByBase || {}, h: g.haulersByBase || {}, c: g.couriersAt || {}, l: g.lhaulersAt || {}, p: g.pioneersAt || {} })); saveCrew();
   REM = JSON.parse(JSON.stringify(g.remotes || {})); RES = JSON.parse(JSON.stringify(g.researchersByBase || {})); NB = JSON.parse(JSON.stringify(g.newBases || {}));
   save(); store.set('colony.remotes', REM); store.set('colony.resByBase', RES); store.set('colony.newBases', NB);
   store.set('colony.rev', { major: VER, minor: +gMin, cfg: JSON.stringify(cfgFull()) });
@@ -439,6 +456,18 @@ let GBB = store.get('colony.guardsByBase', {}), GA = store.get('colony.guardAt',
 let BLD = store.get('colony.builds', {});
 const BUILD_KINDS = { storage: { name: 'Хранилище', lvl: 4, one: true }, container: { name: 'Контейнер', lvl: 0, note: 'до 5 в комнате вместе с автоматическими' } };
 const saveBld = () => store.set('colony.builds', BLD);
+// Сколько крипов задаёт игрок: w — рабочие (компл.) и h — носильщики (компл.) по хабам, c — курьеры и l — дальнобойщики (компл.) по узлам, p — строители по новым хабам
+let CREW = Object.assign({ w: {}, h: {}, c: {}, l: {}, p: {} }, store.get('colony.crew', {}));
+const saveCrew = () => store.set('colony.crew', CREW);
+const CREW_KIND = {
+  w: { name: 'Рабочие', role: 'worker', def: 'workersDef', sets: true, max: 200 },
+  h: { name: 'Носильщики', role: 'hauler', def: 'haulersDef', sets: true, max: 200 },
+  c: { name: 'Курьеры', role: 'courier', def: 'couriersDef', max: 30 },
+  l: { name: 'Дальнобойщики', role: 'lhauler', def: 'lhaulersDef', sets: true, max: 200 },
+  p: { name: 'Строители', role: 'pioneer', def: 'pioneersDef', max: 30 }
+};
+function crewFor(k, key) { const v = CREW[k][key]; return v === undefined ? (S[CREW_KIND[k].def] || 0) : v; }
+function setCrew(k, key, v) { CREW[k][key] = Math.max(0, Math.min(CREW_KIND[k].max, Math.round(+v) || 0)); saveCrew(); build(); }
 // Снос с карты: { комната: [{ t: тип, x, y, n: номер приказа, cs: 1 — стройплощадка }] }. Игра выполняет каждый приказ один раз
 let RAZE = store.get('colony.razes', {});
 const saveRaze = () => store.set('colony.razes', RAZE);
@@ -446,7 +475,7 @@ const saveGuards = () => { store.set('colony.guardsByBase', GBB); store.set('col
 // Эпоха — номер тика последнего респавна; планы колоний и баз в игре действуют только с той же эпохой
 let EPOCH = store.get('colony.epoch', null);
 let HR = store.get('colony.heatReset', 0); // метка сброса тепла дорог: новая — игра один раз обнуляет тепло
-const cfgFull = () => Object.assign({}, S, { remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA, builds: BLD, razes: RAZE }, EPOCH ? { epoch: EPOCH } : {}, HR ? { heatReset: HR } : {});
+const cfgFull = () => Object.assign({}, S, { remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA, builds: BLD, razes: RAZE, workersByBase: CREW.w, haulersByBase: CREW.h, couriersAt: CREW.c, lhaulersAt: CREW.l, pioneersAt: CREW.p }, EPOCH ? { epoch: EPOCH } : {}, HR ? { heatReset: HR } : {});
 function pendingVer() {
   const r = rev(), cur = JSON.stringify(cfgFull());
   return VER + '.' + (r.cfg !== null && r.cfg !== cur ? r.minor + 1 : r.minor);
@@ -462,7 +491,7 @@ function build() {
   $('verNow').textContent = v;
   if (!TPL) return;
   $('code').value = TPL.split('/*VER*/').join(v).replace('/*CFG*/', JSON.stringify(cfgFull(), null, 2));
-  $('cfg').value = JSON.stringify({ app: 'screeps-colony', ver: VER, settings: S, remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA, builds: BLD, razes: RAZE }, null, 1);
+  $('cfg').value = JSON.stringify({ app: 'screeps-colony', ver: VER, settings: S, remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA, builds: BLD, razes: RAZE, crew: CREW }, null, 1);
   renderRules();
 }
 
@@ -614,6 +643,17 @@ function diffList() {
     out.push({ text: 'Снести в ' + esc(rn) + ': ' + rzText(a) + ' → <b>' + rzText(b) + '</b>',
       undo: () => { if (a && a.length) RAZE[rn] = JSON.parse(JSON.stringify(a)); else delete RAZE[rn]; saveRaze(); draw(); } });
   }
+  const oCrew = { w: old.workersByBase || {}, h: old.haulersByBase || {}, c: old.couriersAt || {}, l: old.lhaulersAt || {}, p: old.pioneersAt || {} };
+  for (const k of Object.keys(CREW_KIND)) {
+    const K = CREW_KIND[k], oldDef = old[K.def] === undefined ? S[K.def] : old[K.def];
+    for (const key of [...new Set(Object.keys(oCrew[k]).concat(Object.keys(CREW[k])))].sort()) {
+      const a = oCrew[k][key] === undefined ? oldDef : oCrew[k][key], b = crewFor(k, key);
+      if (a === b) continue;
+      const where = k === 'w' || k === 'h' ? 'хаб ' + key : k === 'p' ? 'новый хаб ' + key : 'узел ' + key;
+      out.push({ text: K.name + ', ' + esc(where) + ': ' + a + ' → <b>' + b + '</b>' + (K.sets ? ' компл.' : ''),
+        undo: () => { if (oCrew[k][key] === undefined) delete CREW[k][key]; else CREW[k][key] = oCrew[k][key]; saveCrew(); renderStats(); } });
+    }
+  }
   const oG = old.guardsByBase || {}, oA = old.guardAt || {};
   for (const num of [...new Set(Object.keys(oG).concat(Object.keys(GBB)))].sort((x, y) => x - y)) {
     const a = oG[num] || 0, b = GBB[num] || 0; if (a === b) continue;
@@ -683,7 +723,7 @@ async function sendToGame(st) {
 }
 $('copyCfg').addEventListener('click', () => copy('cfg', 'cfgSt'));
 $('doImp').addEventListener('click', () => {
-  try { const o = JSON.parse($('imp').value); S = clean(o.settings || o); if (o.remotes) { REM = o.remotes; store.set('colony.remotes', REM); } if (o.researchersByBase) { RES = o.researchersByBase; store.set('colony.resByBase', RES); } if (o.newBases) { NB = o.newBases; store.set('colony.newBases', NB); } if (o.guardsByBase) GBB = o.guardsByBase; if (o.guardAt) GA = o.guardAt; if (o.builds) { BLD = o.builds; saveBld(); } if (o.razes) { RAZE = o.razes; saveRaze(); } saveGuards(); save(); renderForm(); build(); draw(); $('impSt').textContent = 'Загружено'; $('imp').value = ''; }
+  try { const o = JSON.parse($('imp').value); S = clean(o.settings || o); if (o.remotes) { REM = o.remotes; store.set('colony.remotes', REM); } if (o.researchersByBase) { RES = o.researchersByBase; store.set('colony.resByBase', RES); } if (o.newBases) { NB = o.newBases; store.set('colony.newBases', NB); } if (o.guardsByBase) GBB = o.guardsByBase; if (o.guardAt) GA = o.guardAt; if (o.builds) { BLD = o.builds; saveBld(); } if (o.razes) { RAZE = o.razes; saveRaze(); } if (o.crew) { CREW = Object.assign({ w: {}, h: {}, c: {}, l: {}, p: {} }, o.crew); saveCrew(); } saveGuards(); save(); renderForm(); build(); draw(); $('impSt').textContent = 'Загружено'; $('imp').value = ''; }
   catch (e) { $('impSt').textContent = 'Не похоже на текст настроек'; }
 });
 
@@ -1316,9 +1356,7 @@ function openRoomMenu(l, e) {
   const rn = l.rn, bases = (live && live.stats && live.stats.bases) || [];
   if (bases.some(b => b.room === rn)) {
     const b = bases.find(x => x.room === rn), cnt = (id, label, v) => '<div class="bar" style="align-items:center;gap:8px;margin:6px 0"><em>' + label + ':</em><button data-c="' + id + '" data-d="-1">−</button><b>' + v + '</b><button data-c="' + id + '" data-d="1">+</button></div>';
-    let ctl = '';
-    if (F.some(x => x.id === 'researchers')) ctl += cnt('r', 'Исследователи', ((b.roles && b.roles.researcher) || 0) + '/' + resFor(b.num));
-    if ((b.energyCap || 0) >= 690) ctl += cnt('g', 'Охранники', ((b.roles && b.roles.guard) || 0) + '/' + (GBB[b.num] || 0));
+    const ctl = ''; // сколько крипов — теперь в «Сводке», кнопка ⚙
     menu.innerHTML = '<b>' + esc(rn) + '</b>' + statBtn(rn) + '<p>Хаб ' + b.num + ' · кластер ' + b.num + '.</p>' + alertHtml(rn) + ctl + guardHere(rn, b.num) + '<div class="bar"><button class="go" id="bBuild">Построить</button><button id="bRaze">Снести</button><button id="rmClose">Закрыть</button></div><div class="status" id="rmSt"></div>';
     bindAck(rn); bindGuardHere(rn, b.num);
     $('bBuild').addEventListener('click', () => buildMenu(rn));
@@ -1334,7 +1372,7 @@ function openRoomMenu(l, e) {
     // Комната новой базы
     const q = NB[rn], f = foundOf(rn);
     let info = '<p>Новый хаб с хаба ' + q.base + ', спавн на ' + q.x + ',' + q.y + ' · ' + (f ? FOUND_ST[f.st] || f.st : 'ждёт отправки') + '</p>';
-    if (f && f.st === 'build') info += '<p>Строителей: ' + f.pioneers + ' (норма ' + f.pn + ')' + (f.err ? '. Спавн на этой клетке поставить нельзя (код ' + f.err + ') — выбери другую' : '') + '</p>';
+    if (f && f.st === 'build') info += '<p>Строителей: ' + f.pioneers + '/' + crewFor('p', rn) + (f.err ? '. Спавн на этой клетке поставить нельзя (код ' + f.err + ') — выбери другую' : '') + '</p>';
     if (f && f.route.length > 1) info += '<p>Путь: ' + f.route.map(esc).join(' → ') + '</p>';
     const btn = [];
     if (f && f.st === 'fail') btn.push('<button class="go" id="nbRetry">Попробовать снова</button>');
@@ -1768,9 +1806,9 @@ function newBaseCard(T) {
   fact('Этап', f ? FOUND_ST[f.st] || f.st : 'ждёт отправки');
   if (f && f.route.length) fact('Путь', f.route.join(' → ')).className = 'wide';
   if (f && f.claimer) fact('Клеймер сейчас в', f.claimer);
-  if (f && f.st === 'build') fact('Строители', f.pioneers + '/' + f.pn).insertAdjacentHTML('beforeend', trendHtml(f.pTr));
+  const cr = el('div', 'facts crew'); cr.append(gearBtn(q.base)); crewLine(cr, 'Строители', f ? f.pioneers : 0, crewFor('p', T));
   if (f && f.err) fact('Спавн', 'на этой клетке поставить нельзя (код ' + f.err + ') — выбери другую в меню комнаты на карте').className = 'wide';
-  box.append(facts);
+  box.append(facts, cr);
   for (const rn of (f && f.route) || []) {
     const k = watchKind(rn); if (!k) continue;
     const w = live.watch[rn], d = el('div', 'colony');
@@ -1781,25 +1819,101 @@ function newBaseCard(T) {
   }
   return box;
 }
-// Крипы по размерам: «3 × 5 + 1 × 4 = 19 компл. · норма 20 (меньше на 1)»
-// Куда идёт норма: ▲ растёт, ▼ отсчёт на уменьшение (сколько накопилось из скольких и +сколько в тик), = стоит
-function trendHtml(t) {
-  if (!t) return '';
-  if (t[0] === 'u') return ' <span style="color:#5fd36f" title="условие роста выполнено — отсчёт на уменьшение сброшен">▲ растёт</span>';
-  if (t[0] === 'd') return ' <span style="color:#ff8a7a" title="копятся тики на уменьшение нормы">▼ ' + t[1] + '/' + t[2] + ' (+' + t[3] + ' в тик)</span>';
-  return ' <span style="color:var(--mute)" title="ни рост, ни отсчёт на уменьшение сейчас не идут">= стоит' + (t[1] ? ' (' + t[1] + '/' + t[2] + ')' : '') + '</span>';
+// ---------- Крипы в «Сводке»: «есть/надо», кнопка «i» с размерами, ⚙ — меню чисел ----------
+const sumSets = sizes => Object.keys(sizes || {}).reduce((t, n) => t + n * sizes[n], 0);
+// Фигура крипа, как на карте (форма и цвет роли), с числом внутри
+function shapeSvg(role, txt) {
+  const [shape, col] = LOOK.roles[role] || ['circle', '#c9ced1'];
+  const poly = n => { const pts = []; for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + i * 2 * Math.PI / n + (n === 8 ? Math.PI / 8 : 0); pts.push((16 + 14 * Math.cos(a)).toFixed(1) + ',' + (16 + 14 * Math.sin(a)).toFixed(1)); } return '<polygon points="' + pts.join(' ') + '"'; };
+  const f = shape === 'circle' ? '<circle cx="16" cy="16" r="14"' : shape === 'square' ? '<rect x="3" y="3" width="26" height="26" rx="2"' : poly({ triangle: 3, pentagon: 5, hexagon: 6, octagon: 8 }[shape] || 8);
+  const ty = shape === 'triangle' ? 20 : 16.5;
+  return '<svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">' + f + ' fill="#1a1d1f" stroke="' + col + '" stroke-width="2.5"/>' +
+    '<text x="16" y="' + ty + '" text-anchor="middle" dominant-baseline="middle" fill="#e8e6df" font-size="13" font-weight="700" font-family="Rubik,sans-serif">' + esc(String(txt)) + '</text></svg>';
 }
-function sizesLine(sizes, norm) {
-  const sz = Object.keys(sizes).map(Number).sort((x, y) => y - x);
-  const sum = sz.reduce((t, n) => t + n * sizes[n], 0);
-  let v = sz.length ? sz.map(n => sizes[n] + '\u00a0×\u00a0' + n).join(' + ') + '\u00a0=\u00a0' + sum + '\u00a0компл.' : 'нет';
-  if (norm) { const d = sum - norm; v += ' · норма ' + norm + (d > 0 ? ' (больше\u00a0на\u00a0' + d + ')' : d < 0 ? ' (меньше\u00a0на\u00a0' + (-d) + ')' : ' (ровно)'); }
-  return v;
+// Размеры столбиком: [фигура с числом комплектов] × сколько таких крипов
+function sizesPop(role, sizes) {
+  const sz = Object.keys(sizes || {}).map(Number).sort((x, y) => y - x);
+  return sz.length ? sz.map(n => '<div>' + shapeSvg(role, n) + '<span>× ' + sizes[n] + '</span></div>').join('') : '<div>пока нет ни одного</div>';
+}
+// Кнопка «i»: мышью — наведи, пальцем — нажми
+const pop = $('crewPop');
+function hidePop() { pop.style.display = 'none'; pop._for = null; }
+function infoBtn(html) {
+  const i = el('span', 'info', 'i'); i.tabIndex = 0; i.setAttribute('role', 'button'); i.setAttribute('aria-label', 'Сколько каких крипов');
+  const show = () => {
+    pop.innerHTML = html; pop.style.display = 'block'; pop._for = i;
+    const r = i.getBoundingClientRect();
+    pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, r.left - 8)) + 'px';
+    pop.style.top = (r.bottom + 6 + pop.offsetHeight > innerHeight ? Math.max(8, r.top - pop.offsetHeight - 6) : r.bottom + 6) + 'px';
+  };
+  i.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') show(); });
+  i.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hidePop(); });
+  i.addEventListener('click', e => { e.stopPropagation(); show(); }); // закрывается нажатием в любом другом месте
+  i.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (pop._for === i) hidePop(); else show(); } });
+  return i;
+}
+document.addEventListener('click', e => { if (pop._for && !pop.contains(e.target)) hidePop(); });
+addEventListener('scroll', hidePop, { passive: true });
+// Строка рамки: «Рабочие: 19/20 компл. (i)» или «Исследователи: 2/3»
+function crewLine(box, name, have, need, sets, role, sizes) {
+  const d = el('div'); d.append(el('em', '', name + ': '), document.createTextNode(have + (need === undefined ? '' : '/' + need) + (sets ? ' компл.' : '')));
+  if (sets) d.append(infoBtn(sizesPop(role, sizes)));
+  box.append(d); return d;
+}
+function gearBtn(num) {
+  const g = el('button', 'gear', '⚙'); g.setAttribute('aria-label', 'Сколько крипов'); g.title = 'Сколько крипов';
+  g.addEventListener('click', () => openCrew(num)); return g;
+}
+// Меню: сколько каких крипов в кластере — хаб, его узлы и новые хабы, которые он основывает
+let crewNum = null;
+function openCrew(num) { crewNum = num; hidePop(); renderCrew(); $('crewBg').style.display = 'flex'; }
+function closeCrew() { crewNum = null; $('crewBg').style.display = 'none'; }
+$('crewBg').addEventListener('click', e => { if (e.target === $('crewBg')) closeCrew(); });
+function renderCrew() {
+  if (crewNum === null) return;
+  const s = live && live.stats, b = s && s.bases.find(x => x.num === crewNum), box = $('crewBox');
+  if (!b) { closeCrew(); return; }
+  box.textContent = '';
+  box.append(el('h3', '', 'Кластер ' + b.num + ': сколько крипов'), el('p', '', 'Числа сами не меняются. В комплектах — рабочие, носильщики и дальнобойщики.'));
+  const changed = () => { build(); renderStats(); renderCrew(); };
+  // row: имя, «есть», текущее «надо», как поставить, в комплектах ли, потолок, пояснение
+  const row = (name, have, need, set, sets, max, note) => {
+    const r = el('div', 'cRow'), nm = el('div', 'nm');
+    nm.append(document.createTextNode(name), el('small', '', 'есть ' + have + (sets ? ' компл.' : '') + (note ? ' · ' + note : '')));
+    r.append(nm);
+    const btn = (txt, d) => { const x = el('button', '', txt); x.addEventListener('click', () => { set(Math.max(0, Math.min(max, need + d))); changed(); }); return x; };
+    const inp = el('input'); inp.type = 'number'; inp.min = 0; inp.max = max; inp.value = need; inp.setAttribute('aria-label', name + ' — сколько надо');
+    inp.addEventListener('change', () => { set(Math.max(0, Math.min(max, Math.round(+inp.value) || 0))); changed(); });
+    if (sets) r.append(btn('−5', -5));
+    r.append(btn('−', -1), inp, btn('+', 1));
+    if (sets) r.append(btn('+5', 5));
+    box.append(r);
+  };
+  box.append(el('h4', '', 'Хаб ' + b.num + ' · ' + b.room));
+  row('Рабочие', sumSets(b.wSizes), crewFor('w', b.num), v => setCrew('w', b.num, v), true, 200);
+  row('Носильщики', sumSets(b.hSizes), crewFor('h', b.num), v => setCrew('h', b.num, v), true, 200, (b.conts || 0) < 2 ? 'появятся, когда будет 2 контейнера' : '');
+  const fr = F.find(x => x.id === 'researchers');
+  if (fr) row('Исследователи', (b.roles && b.roles.researcher) || 0, resFor(b.num), v => { RES[b.num] = Math.max(fr.min, Math.min(fr.max, v)); store.set('colony.resByBase', RES); }, false, fr.max);
+  row('Охранники', b.guards || 0, GBB[b.num] || 0, v => { GBB[b.num] = v; saveGuards(); }, false, 20, (b.energyCap || 0) < 690 ? 'появятся при вместимости 690' : '');
+  for (const c of b.colonies || []) {
+    box.append(el('h4', '', 'Узел ' + b.num + '.' + colNum(c.room) + ' · ' + c.room));
+    if (c.mode === 2) row('Дальнобойщики', sumSets(c.lSizes), crewFor('l', c.room), v => setCrew('l', c.room, v), true, 200, 'работают, когда у источников стоят контейнеры');
+    else row('Курьеры', (c.roles && c.roles.courier) || 0, crewFor('c', c.room), v => setCrew('c', c.room, v), false, 30);
+  }
+  for (const T of Object.keys(NB).filter(T => NB[T].base === b.num && !s.bases.some(x => x.room === T))) {
+    const f = foundOf(T);
+    box.append(el('h4', '', 'Новый хаб · ' + T));
+    row('Строители', f ? f.pioneers : 0, crewFor('p', T), v => setCrew('p', T, v), false, 30, 'работают, когда комната захвачена');
+  }
+  const bar = el('div', 'bar'); bar.style.marginTop = '12px';
+  const ok = el('button', 'go', 'Готово'); ok.addEventListener('click', closeCrew); bar.append(ok);
+  box.append(el('p', '', 'В игру изменения уйдут кнопкой «Отправить в игру» во вкладке «Код».'), bar);
 }
 // Перерисовка сводки не сбивает прокрутку: на время пересборки держим высоту страницы, потом возвращаем позицию
 function renderStats() {
   const pnl = $('p-stats'), y = window.scrollY;
   pnl.style.minHeight = pnl.offsetHeight + 'px';
+  hidePop();
   try { renderStatsInner(); } finally {
     pnl.style.minHeight = '';
     if (window.scrollY !== y) window.scrollTo(0, y);
@@ -1875,12 +1989,13 @@ function renderStatsInner() {
     const fact = (k, v) => { const d = el('div'); d.append(el('em', '', k + ': '), document.createTextNode(v)); facts.append(d); };
     fact('Экстеншены', b.ext + ' из ' + b.extMax); fact('Стройплощадки', b.sites);
     // Крипы этой комнаты — в отдельной рамке
-    const crew = el('div', 'facts crew'), cf = (k, v, wide) => { const d = el('div'); d.append(el('em', '', k + ': '), document.createTextNode(v)); if (wide) d.className = 'wide'; crew.append(d); };
-    if (b.wSizes) { cf('Рабочие', sizesLine(b.wSizes, b.wSets), true); if (b.wTr) crew.lastChild.insertAdjacentHTML('beforeend', trendHtml(b.wTr)); }
-    if (b.hSizes) { cf('Носильщики', sizesLine(b.hSizes, b.hSets), true); if (b.hTr) crew.lastChild.insertAdjacentHTML('beforeend', trendHtml(b.hTr)); }
-    if (F.some(x => x.id === 'researchers')) cf('Исследователи', ((b.roles && b.roles.researcher) || 0) + '/' + resFor(b.num));
-    for (const r in b.roles) if (!(r === 'hauler' && b.hSizes) && !(r === 'worker' && b.wSizes) && r !== 'researcher') cf(ROLES_PL[r] || r, b.roles[r]);
-    if (GBB[b.num] || b.guards) cf('Охранников у хаба всего', (b.guards || 0) + '/' + (GBB[b.num] || 0), true);
+    const crew = el('div', 'facts crew');
+    crew.append(gearBtn(b.num));
+    crewLine(crew, 'Рабочие', sumSets(b.wSizes), crewFor('w', b.num), true, 'worker', b.wSizes);
+    if ((b.conts || 0) >= 2 || sumSets(b.hSizes)) crewLine(crew, 'Носильщики', sumSets(b.hSizes), crewFor('h', b.num), true, 'hauler', b.hSizes);
+    if (F.some(x => x.id === 'researchers')) crewLine(crew, 'Исследователи', (b.roles && b.roles.researcher) || 0, resFor(b.num));
+    for (const r in b.roles) if (!['worker', 'hauler', 'researcher', 'guard'].includes(r)) crewLine(crew, ROLES_PL[r] || r, b.roles[r]);
+    if (GBB[b.num] || b.guards) crewLine(crew, 'Охранники (у хаба всего)', b.guards || 0, GBB[b.num] || 0);
     // Очередь спавна: кого делает или ждёт и для какой комнаты (мини-карта комнаты)
     for (const q of b.queue || []) {
       const d = el('div'); d.className = 'wide';
@@ -1895,7 +2010,7 @@ function renderStatsInner() {
     }
     for (const [n, pct, sp, wt, hd] of b.busy || []) fact('Спавн ' + n + ' занят', pct + '% за 1500 тиков' + (sp !== undefined ? ' (спавнит ' + sp + '%, ждёт энергию ' + wt + '%' + (hd !== undefined ? ', держит под смену ' + hd + '%' : '') + ')' : '')); facts.lastChild.className = 'wide';
     box.append(facts);
-    if (crew.childNodes.length) box.append(crew);
+    box.append(crew);
     renderSources(b.sources, box);
     }
     // Вкладка узла
@@ -1903,10 +2018,11 @@ function renderStatsInner() {
       if (c.room !== rc) continue;
       const d = el('div', 'colony'), k = colKind(c.room);
       d.append(miniMap(b, c.room), el('b', '', 'Узел ' + b.num + '.' + colNum(c.room) + ' · ' + c.room + ' · ' + colLevel(c.room)));
-      const parts = Object.keys(c.roles).filter(r => !(r === 'lhauler' && c.lSizes)).map(r => esc((ROLES_PL[r] || r) + ': ' + c.roles[r] + (r === 'courier' && c.tTr ? '/' + c.tn : '')) + (r === 'courier' ? trendHtml(c.tTr) : ''));
-      if (c.tTr && !c.roles.courier) parts.push('Курьеры: 0/' + c.tn + trendHtml(c.tTr));
-      if (c.lSizes && (Object.keys(c.lSizes).length || c.lNorm)) parts.push(esc('Дальнобойщики: ' + sizesLine(c.lSizes, c.lNorm)) + trendHtml(c.lTr));
-      if (parts.length) { const cr = el('div', 'sub crew'); cr.innerHTML = parts.map(x => '<div>' + x + '</div>').join(''); d.append(cr); }
+      const cr = el('div', 'sub crew'); cr.append(gearBtn(b.num));
+      if (c.mode !== 2 || c.roles.courier) crewLine(cr, 'Курьеры', c.roles.courier || 0, crewFor('c', c.room));
+      if (c.mode === 2 || sumSets(c.lSizes)) crewLine(cr, 'Дальнобойщики', sumSets(c.lSizes), crewFor('l', c.room), true, 'lhauler', c.lSizes);
+      for (const r in c.roles) if (r !== 'courier' && r !== 'lhauler') crewLine(cr, ROLES_PL[r] || r, c.roles[r]);
+      d.append(cr);
       const ca = colOf(c.room);
       if (ca && ca.alert) d.append(el('div', 'warn', (alertOn(c.room) ? '❗ ' : '') + 'Враги в узле: видели ' + ago(live.t - ca.alert.t, ca.alert.at)));
       if (c.seen !== null && c.redT) d.append(el('div', 'warn', 'Врага видели ' + ago(c.seen, c.seenAt) + (k === 'orange' && c.cour !== null ? ', курьеры работают уже ' + c.cour + ' тиков' : '')));
