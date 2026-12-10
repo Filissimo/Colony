@@ -1,5 +1,5 @@
 /*@COLONY{
- "major": "90",
+ "major": "91",
  "fields": [
   {
    "g": "Рабочие",
@@ -1533,7 +1533,7 @@ function runHauler(c, res) {
     m.wk = true;
     const k = hubNumOfRoom(home.name);
     if (k !== undefined && g.structureType === STRUCTURE_STORAGE) stat(k + '|stIn', amt);
-    if (k !== undefined && isCont && g.id === m.from) { stat(k + '|hBack'); stat(k + '|hBackE', amt); } // вернул туда же, откуда взял
+    if (k !== undefined && isCont && g.id === m.from) stat(k + '|hBack'); // вернул туда же, откуда взял
     m.give = (!isCont && m.chain && m.chain.length) ? m.chain.shift() : null; // заправка по цепочке
   } else if (r === ERR_NOT_IN_RANGE) {
     c.moveTo(g, { reusePath: 20 });
