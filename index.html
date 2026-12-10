@@ -297,7 +297,7 @@ const LOOK = {
   nose: '#d6d9db', fillEmpty: '#3a3914',
   // Фигуры крипов по ролям: форма и цвет обводки
   roles: { miner: ['square', '#ffe56d'], researcher: ['square', '#b98cff'], hauler: ['circle', '#7fd3ff'], courier: ['octagon', '#6b7176'], thief: ['octagon', '#6b7176'],
-    lhauler: ['circle', '#4fd06a'], pioneer: ['octagon', '#f0a35e'], guard: ['hexagon', '#ff6a5a'], worker: ['octagon', '#c9ced1'], scout: ['triangle', '#9aa1a6'], claimer: ['pentagon', '#ff8fc8'] }, border: '#ffd23c',
+    lhauler: ['circle', '#4fd06a'], pioneer: ['octagon', '#f0a35e'], guard: ['hexagon', '#ff6a5a'], worker: ['octagon', '#c9ced1'], scout: ['triangle', '#9aa1a6'], recon: ['triangle', '#e8e6df'], claimer: ['pentagon', '#ff8fc8'] }, border: '#ffd23c',
   body: { W: '#ffe56d', C: '#8c8c8c', M: '#a9b7c6', A: '#f93842', R: '#5d80b2', H: '#65fd62', K: '#b99cfb', T: '#ffffff' },
   bubble: 'rgba(16,18,19,.62)', bubbleLine: 'rgba(232,230,223,.35)',
   emojiFromZoom: 9,  // с какого приближения показывать эмодзи (пикселей на клетку)
@@ -340,8 +340,8 @@ document.querySelector('.tabs').addEventListener('click', e => { const b = e.tar
 
 // ---------- Справочники ----------
 let SAY = { harvest: ['⛏', 'Копает энергию у источника'], fill: ['🪂', 'Несёт энергию в спавн или экстеншены'], build: ['⚒', 'Строит'], repair: ['🔧', 'Чинит'], upgrade: ['🔬', 'Улучшает контроллер'], take: ['🚚', 'Берёт энергию из контейнера'], haul: ['🚛', 'Носильщик везёт энергию в контейнер'], stash: ['💼', 'Шахтёр складывает энергию в контейнер'], idle: ['❓', 'Задачи нет'] };
-const ROLES = { worker: 'Рабочий', miner: 'Шахтёр', hauler: 'Носильщик', researcher: 'Исследователь', thief: 'Курьер', courier: 'Курьер', scout: 'Разведчик', pioneer: 'Строитель', guard: 'Охранник', claimer: 'Клеймер', lhauler: 'Дальнобойщик', guard: 'Охранник', reserver: 'Резерватор' };
-const ROLES_PL = { worker: 'Рабочие', miner: 'Шахтёры', hauler: 'Носильщики', researcher: 'Исследователи', thief: 'Курьеры', courier: 'Курьеры', scout: 'Разведчики', pioneer: 'Строители', guard: 'Охранники', claimer: 'Клеймеры', lhauler: 'Дальнобойщики', guard: 'Охранники', reserver: 'Резерваторы' };
+const ROLES = { worker: 'Рабочий', miner: 'Шахтёр', hauler: 'Носильщик', researcher: 'Исследователь', thief: 'Курьер', courier: 'Курьер', scout: 'Разведчик', recon: 'Разведчик по заказу', pioneer: 'Строитель', guard: 'Охранник', claimer: 'Клеймер', lhauler: 'Дальнобойщик', guard: 'Охранник', reserver: 'Резерватор' };
+const ROLES_PL = { worker: 'Рабочие', miner: 'Шахтёры', hauler: 'Носильщики', researcher: 'Исследователи', thief: 'Курьеры', courier: 'Курьеры', scout: 'Разведчики', recon: 'Разведчики по заказу', pioneer: 'Строители', guard: 'Охранники', claimer: 'Клеймеры', lhauler: 'Дальнобойщики', guard: 'Охранники', reserver: 'Резерваторы' };
 const PARTS = { W: 'WORK', C: 'CARRY', M: 'MOVE', A: 'ATTACK', R: 'RANGED_ATTACK', H: 'HEAL', K: 'CLAIM', T: 'TOUGH' };
 const TYPES = { spawn: 'Спавн', extension: 'Экстеншен', road: 'Дорога', constructedWall: 'Стена', rampart: 'Рампарт', container: 'Контейнер', storage: 'Хранилище', tower: 'Башня', link: 'Линк', extractor: 'Экстрактор', lab: 'Лаборатория', terminal: 'Терминал', observer: 'Обсервер', powerSpawn: 'Пауэр-спавн', factory: 'Фабрика', nuker: 'Ядерка', keeperLair: 'Логово стража', portal: 'Портал', invaderCore: 'Ядро захватчиков', mineral: 'Минерал' };
 const FLAGS = [
@@ -355,7 +355,7 @@ function renderEmo() { $('emo').innerHTML = Object.values(SAY).map(e => '<tr><td
 renderEmo();
 $('flags').innerHTML = FLAGS.map(f => '<tr' + (f[2] ? '' : ' class="off"') + '><td class="f">' + f[0] + '</td><td>' + f[1] + '</td></tr>').join('');
 const SHAPES = { hexagon: 'шестиугольник', square: 'квадрат', circle: 'круг', octagon: 'восьмиугольник, гранью вперёд', triangle: 'треугольник, углом вперёд', pentagon: 'пятиугольник, углом вперёд' };
-$('parts').innerHTML = ['worker', 'miner', 'researcher', 'hauler', 'courier', 'lhauler', 'scout', 'claimer', 'pioneer', 'guard'].map(r => { const [f, col] = LOOK.roles[r];
+$('parts').innerHTML = ['worker', 'miner', 'researcher', 'hauler', 'courier', 'lhauler', 'scout', 'recon', 'claimer', 'pioneer', 'guard'].map(r => { const [f, col] = LOOK.roles[r];
   return '<tr><td>' + ROLES[r] + '</td><td><span class="sw" style="background:none;border:2px solid ' + col + ';border-radius:' + (f === 'circle' ? '50%' : '2px') + '"></span>' + SHAPES[f] + '</td></tr>'; }).join('');
 
 // ---------- Настройки колонии и код ----------
@@ -436,6 +436,7 @@ function takeGame() {
   GBB = JSON.parse(JSON.stringify(g.guardsByBase || {})); GA = JSON.parse(JSON.stringify(g.guardAt || {})); saveGuards();
   BLD = JSON.parse(JSON.stringify(g.builds || {})); saveBld();
   RAZE = JSON.parse(JSON.stringify(g.razes || {})); saveRaze();
+  REC = g.recon ? JSON.parse(JSON.stringify(g.recon)) : null; saveRec();
   CREW = JSON.parse(JSON.stringify({ w: g.workersByBase || {}, h: g.haulersByBase || {}, c: g.couriersAt || {}, l: g.lhaulersAt || {}, p: g.pioneersAt || {} })); saveCrew();
   REM = JSON.parse(JSON.stringify(g.remotes || {})); RES = JSON.parse(JSON.stringify(g.researchersByBase || {})); NB = JSON.parse(JSON.stringify(g.newBases || {}));
   save(); store.set('colony.remotes', REM); store.set('colony.resByBase', RES); store.set('colony.newBases', NB);
@@ -450,6 +451,9 @@ Object.keys(REM).forEach((rn, i) => { const p = REM[rn]; if (!p.mode) { delete R
 let RES = store.get('colony.resByBase', {});
 // Новые базы: { W1N1: { base, x, y — клетка спавна, ok: { комната: redT }, retry } }
 let NB = store.get('colony.newBases', {});
+// Разведка: { rn: целевая комната, n: номер заказа } или null
+let REC = store.get('colony.recon', null);
+const saveRec = () => store.set('colony.recon', REC);
 // Охранники: число по базам { номер: n } и комната дежурства, когда везде безопасно { номер: комната }
 let GBB = store.get('colony.guardsByBase', {}), GA = store.get('colony.guardAt', {});
 // Постройки с карты: { комната: [{ t: 'storage', x, y }] }
@@ -475,7 +479,7 @@ const saveGuards = () => { store.set('colony.guardsByBase', GBB); store.set('col
 // Эпоха — номер тика последнего респавна; планы колоний и баз в игре действуют только с той же эпохой
 let EPOCH = store.get('colony.epoch', null);
 let HR = store.get('colony.heatReset', 0); // метка сброса тепла дорог: новая — игра один раз обнуляет тепло
-const cfgFull = () => Object.assign({}, S, { remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA, builds: BLD, razes: RAZE, workersByBase: CREW.w, haulersByBase: CREW.h, couriersAt: CREW.c, lhaulersAt: CREW.l, pioneersAt: CREW.p }, EPOCH ? { epoch: EPOCH } : {}, HR ? { heatReset: HR } : {});
+const cfgFull = () => Object.assign({}, S, { remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA, builds: BLD, razes: RAZE, workersByBase: CREW.w, haulersByBase: CREW.h, couriersAt: CREW.c, lhaulersAt: CREW.l, pioneersAt: CREW.p, recon: REC }, EPOCH ? { epoch: EPOCH } : {}, HR ? { heatReset: HR } : {});
 function pendingVer() {
   const r = rev(), cur = JSON.stringify(cfgFull());
   return VER + '.' + (r.cfg !== null && r.cfg !== cur ? r.minor + 1 : r.minor);
@@ -491,7 +495,7 @@ function build() {
   $('verNow').textContent = v;
   if (!TPL) return;
   $('code').value = TPL.split('/*VER*/').join(v).replace('/*CFG*/', JSON.stringify(cfgFull(), null, 2));
-  $('cfg').value = JSON.stringify({ app: 'screeps-colony', ver: VER, settings: S, remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA, builds: BLD, razes: RAZE, crew: CREW }, null, 1);
+  $('cfg').value = JSON.stringify({ app: 'screeps-colony', ver: VER, settings: S, remotes: REM, researchersByBase: RES, newBases: NB, guardsByBase: GBB, guardAt: GA, builds: BLD, razes: RAZE, crew: CREW, recon: REC }, null, 1);
   renderRules();
 }
 
@@ -654,6 +658,9 @@ function diffList() {
         undo: () => { if (oCrew[k][key] === undefined) delete CREW[k][key]; else CREW[k][key] = oCrew[k][key]; saveCrew(); renderStats(); } });
     }
   }
+  { const a = old.recon && old.recon.rn ? old.recon : null, b = REC;
+    if ((a ? a.n : 0) !== (b ? b.n : 0)) out.push({ text: 'Разведка: ' + (a ? esc(a.rn) : 'нет') + ' → <b>' + (b ? esc(b.rn) : 'нет') + '</b>',
+      undo: () => { REC = a ? JSON.parse(JSON.stringify(a)) : null; saveRec(); draw(); } }); }
   const oG = old.guardsByBase || {}, oA = old.guardAt || {};
   for (const num of [...new Set(Object.keys(oG).concat(Object.keys(GBB)))].sort((x, y) => x - y)) {
     const a = oG[num] || 0, b = GBB[num] || 0; if (a === b) continue;
@@ -723,7 +730,7 @@ async function sendToGame(st) {
 }
 $('copyCfg').addEventListener('click', () => copy('cfg', 'cfgSt'));
 $('doImp').addEventListener('click', () => {
-  try { const o = JSON.parse($('imp').value); S = clean(o.settings || o); if (o.remotes) { REM = o.remotes; store.set('colony.remotes', REM); } if (o.researchersByBase) { RES = o.researchersByBase; store.set('colony.resByBase', RES); } if (o.newBases) { NB = o.newBases; store.set('colony.newBases', NB); } if (o.guardsByBase) GBB = o.guardsByBase; if (o.guardAt) GA = o.guardAt; if (o.builds) { BLD = o.builds; saveBld(); } if (o.razes) { RAZE = o.razes; saveRaze(); } if (o.crew) { CREW = Object.assign({ w: {}, h: {}, c: {}, l: {}, p: {} }, o.crew); saveCrew(); } saveGuards(); save(); renderForm(); build(); draw(); $('impSt').textContent = 'Загружено'; $('imp').value = ''; }
+  try { const o = JSON.parse($('imp').value); S = clean(o.settings || o); if (o.remotes) { REM = o.remotes; store.set('colony.remotes', REM); } if (o.researchersByBase) { RES = o.researchersByBase; store.set('colony.resByBase', RES); } if (o.newBases) { NB = o.newBases; store.set('colony.newBases', NB); } if (o.guardsByBase) GBB = o.guardsByBase; if (o.guardAt) GA = o.guardAt; if (o.builds) { BLD = o.builds; saveBld(); } if (o.razes) { RAZE = o.razes; saveRaze(); } if (o.crew) { CREW = Object.assign({ w: {}, h: {}, c: {}, l: {}, p: {} }, o.crew); saveCrew(); } if (o.recon !== undefined) { REC = o.recon; saveRec(); } saveGuards(); save(); renderForm(); build(); draw(); $('impSt').textContent = 'Загружено'; $('imp').value = ''; }
   catch (e) { $('impSt').textContent = 'Не похоже на текст настроек'; }
 });
 
@@ -1081,7 +1088,7 @@ function roomLabel(rn, ox, oy, s) {
   const p = REM[rn], nb = NB[rn], b = ((live && live.stats && live.stats.bases) || []).find(x => x.room === rn);
   const k = watchKind(rn) === 'red' ? 'red' : p && p.mode ? colKind(rn) : watchKind(rn) || (nb ? 'yellow' : '');
   const kc = k === 'red' ? LOOK.enemy : k === 'orange' ? '#ffa04a' : k === 'green' ? '#5fd36f' : k ? LOOK.energy : LOOK.roomName;
-  const lines = [{ t: (alertOn(rn) ? '❗' : '') + rn, c: b ? '#7fa8ff' : kc }];
+  const lines = [{ t: (alertOn(rn) ? '❗' : '') + (REC && REC.rn === rn ? '🔭' : '') + rn, c: b ? '#7fa8ff' : kc }];
   const en = !p && !nb && !b ? enemyOf(rn) : null;
   if (b) lines.push({ t: 'Хаб' + b.num, s: 'Х' + b.num, c: '#7fa8ff' }, { t: 'ур.' + (b.rcl || 0), c: '#7fa8ff' });
   else if (nb) lines.push({ t: 'Новый хаб' + nb.base, s: 'Н.Х' + nb.base, c: kc });
@@ -1381,15 +1388,15 @@ function openRoomMenu(l, e) {
     const sup = bases.length > 1 ? '<label class="rmL">Хаб-поставщик</label><div class="bar" style="flex-wrap:wrap"><select id="nbBase">' +
       bases.map(x => '<option value="' + x.num + '"' + (x.num === q.base ? ' selected' : '') + '>Хаб ' + x.num + ' · ' + esc(x.room) + '</option>').join('') +
       '</select><button id="nbSup">Сменить</button></div>' : '';
-    menu.innerHTML = '<b>' + esc(rn) + '</b>' + statBtn(rn) + '' + info + watchSection(rn) + sup + '<div class="bar" style="margin-top:10px;flex-wrap:wrap">' + btn.join('') + '</div><div class="status" id="rmSt"></div>';
+    menu.innerHTML = '<b>' + esc(rn) + '</b>' + statBtn(rn) + '' + info + watchSection(rn) + reconSection(rn) + sup + '<div class="bar" style="margin-top:10px;flex-wrap:wrap">' + btn.join('') + '</div><div class="status" id="rmSt"></div>';
     if ($('nbSup')) $('nbSup').addEventListener('click', () => { const v = +$('nbBase').value; if (v === q.base) return; q.base = v; applyNB(); });
     if ($('nbRetry')) $('nbRetry').addEventListener('click', () => { q.retry = f.failT; applyNB(); });
     $('nbMove').addEventListener('click', () => startPick(rn, q.base));
     $('nbCancel').addEventListener('click', () => { delete NB[rn]; applyNB(); });
-    bindWatch(rn);
+    bindWatch(rn); bindRecon(rn);
   }
   else if (!(REM[rn] && REM[rn].mode)) {
-    menu.innerHTML = '<b>' + esc(rn) + '</b>' + watchSection(rn) +
+    menu.innerHTML = '<b>' + esc(rn) + '</b>' + watchSection(rn) + reconSection(rn) +
       '<label class="rmL">Хаб</label><select id="rmBase">' + bases.map(b => '<option value="' + b.num + '">Хаб ' + b.num + ' · ' + esc(b.room) + '</option>').join('') + '</select>' +
       '<div class="bar" style="margin-top:10px;flex-wrap:wrap"><button class="go" id="rmGo">Сделать узлом</button><button id="nbGo">Основать хаб</button><button id="rmClose">Отмена</button></div><div class="status" id="rmSt"></div>';
     $('rmGo').addEventListener('click', () => {
@@ -1397,7 +1404,7 @@ function openRoomMenu(l, e) {
       REM[rn] = { base: +$('rmBase').value, mode: 1, ord: ord }; applyRem(rn);
     });
     $('nbGo').addEventListener('click', () => startPick(rn, +$('rmBase').value));
-    bindWatch(rn);
+    bindWatch(rn); bindRecon(rn);
   } else {
     const p = REM[rn], c = colOf(rn), k = colKind(rn);
     let info = '<p>Узел ' + p.base + '.' + colNum(rn) + ' хаба ' + p.base + ' · ' + colLevel(rn) + '</p>';
@@ -1429,11 +1436,11 @@ function openRoomMenu(l, e) {
     const move = bases.length > 1 ? '<label class="rmL">Хаб узла</label><div class="bar" style="flex-wrap:wrap"><select id="rmBase">' +
       bases.map(x => '<option value="' + x.num + '"' + (x.num === p.base ? ' selected' : '') + '>Хаб ' + x.num + ' · ' + esc(x.room) + '</option>').join('') +
       '</select><button id="rmMove">Перевести к этому хабу</button></div>' : '';
-    menu.innerHTML = '<b>' + esc(rn) + '</b>' + statBtn(rn) + '' + info + watchSection(rn) + move + '<div class="bar" style="margin-top:10px;flex-wrap:wrap">' + btn.join('') + '</div><div class="status" id="rmSt"></div>';
+    menu.innerHTML = '<b>' + esc(rn) + '</b>' + statBtn(rn) + '' + info + watchSection(rn) + reconSection(rn) + move + '<div class="bar" style="margin-top:10px;flex-wrap:wrap">' + btn.join('') + '</div><div class="status" id="rmSt"></div>';
     // Перевод: у новой базы колония становится последней по счёту (как будто та основала ещё одну)
     if ($('rmMove')) $('rmMove').addEventListener('click', () => { const nb = +$('rmBase').value; if (nb === p.base) return; p.base = nb; p.ord = Math.max(0, ...Object.values(REM).map(q => q.ord || 0)) + 1; applyRem(rn); });
     $('nbGo').addEventListener('click', () => startPick(rn, p.base));
-    bindWatch(rn); bindGuardHere(rn, p.base);
+    bindWatch(rn); bindGuardHere(rn, p.base); bindRecon(rn);
     if ($('rmAck')) $('rmAck').addEventListener('click', () => { ACK[rn] = c.alert.start; store.set('colony.ack', ACK); menu.style.display = 'none'; draw(); renderStats(); });
     if ($('rmCour')) $('rmCour').addEventListener('click', () => { p.okCour = c.redT; applyRem(rn); });
     if ($('rmDev')) $('rmDev').addEventListener('click', () => { p.okDev = c.redT; applyRem(rn); });
@@ -1450,6 +1457,37 @@ function openRoomMenu(l, e) {
   menu.style.top = Math.max(8, Math.min(innerHeight - menu.offsetHeight - 8, r.top + l.y + l.h + 6)) + 'px';
 }
 
+// ---------- Разведка: что видел разведчик и кнопка заказа ----------
+const MIN_RU = { H: 'водород', O: 'кислород', U: 'утриум', L: 'лемергиум', K: 'кеаниум', Z: 'зинтиум', X: 'катализатор' };
+function intelHtml(rn) {
+  const I = live && live.intel && live.intel[rn]; if (!I) return '';
+  const p = [];
+  if (I.own) p.push('владелец ' + esc(I.own) + ', ур. ' + I.lvl + (I.safe ? ', безопасный режим ещё ' + I.safe + ' тиков' : ''));
+  else if (I.res) p.push('резерв: ' + esc(I.res));
+  else if (I.ctl) p.push('ничья');
+  else p.push('без контроллера');
+  p.push('источников ' + I.src + (I.min ? ', минерал ' + (MIN_RU[I.min] || I.min) : ''));
+  const b = [];
+  if (I.tw) b.push('башен ' + I.tw); if (I.sp) b.push('спавнов ' + I.sp); if (I.ext) b.push('экстеншенов ' + I.ext); if (I.rp) b.push('рампартов ' + I.rp);
+  if (b.length) p.push('чужие постройки: ' + b.join(', '));
+  p.push(I.hn ? 'чужих крипов ' + I.hn + (I.armed ? ' (есть вооружённые)' : '') + ': ' + I.hc.map(h => esc(h[0]) + ' (' + esc(h[1]) + ')').join(', ') : 'чужих крипов нет');
+  return '<p>🔭 Разведано ' + ago(live.t - I.t, I.at) + ': ' + p.join('; ') + '.</p>';
+}
+const RECON_ST = { spawn: 'разведчика строят в хабе', go: 'разведчик в пути', here: 'разведчик на месте', dead: 'разведчик погиб — нового не будет; нажми «Разведка» ещё раз, чтобы построить нового', noroute: 'не найден путь ни от одного хаба' };
+function reconSection(rn) {
+  let s = intelHtml(rn);
+  if (REC && REC.rn === rn) {
+    const r = live && live.recon, g = gameState(), sent = g && g.cfg.recon && g.cfg.recon.n === REC.n;
+    const st = !sent ? 'не отправлено в игру' : r && r.n === REC.n && r.st ? (RECON_ST[r.st] || r.st) + (r.room && r.st !== 'here' ? ' (сейчас в ' + esc(r.room) + ')' : '') + (r.hub && r.st === 'spawn' ? ' ' + esc(r.hub) : '') : 'ждёт игры';
+    s += '<p>Разведка сюда: ' + st + '.</p><div class="bar" style="flex-wrap:wrap;margin:6px 0">' + (r && r.st === 'dead' && sent ? '<button class="go" id="recGo">Разведка</button>' : '') + '<button id="recOff">Отменить разведку</button></div>';
+  } else s += '<div class="bar" style="flex-wrap:wrap;margin:6px 0"><button id="recGo">Разведка</button></div>';
+  return s;
+}
+function bindRecon(rn) {
+  const done = () => { saveRec(); build(); draw(); menu.style.display = 'none'; $('mapSt').textContent = SEND_HINT; };
+  if ($('recGo')) $('recGo').addEventListener('click', () => { REC = { rn, n: Date.now() }; done(); });
+  if ($('recOff')) $('recOff').addEventListener('click', () => { REC = null; done(); });
+}
 // Красная комната на пути новой базы: «всё равно основать» или «снять слежку» (отменяет основание)
 function watchPlans(rn) { return Object.keys(NB).filter(T => { const f = foundOf(T); return f && f.route.includes(rn); }); }
 function watchSection(rn) {

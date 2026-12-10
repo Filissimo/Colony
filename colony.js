@@ -1,5 +1,5 @@
 /*@COLONY{
- "major": "86",
+ "major": "87",
  "fields": [
   {
    "g": "Рабочие",
@@ -391,6 +391,10 @@
   {
    "t": "Общее",
    "h": "<ul><li>Спавны нумеруются сами: первый — хаб 1. Номер понадобится для флажков вроде res1.</li><li>Карта и сводка пишутся в память раз в {mapEvery} тиков, расположение построек — сразу при изменении, прочность — раз в 100 тиков.</li><li><b>Ходьба.</b> Если цель в той же комнате, крип ищет путь только внутри неё и не ступает на клетки выхода у края — так не перескакивает в соседнюю комнату и не скачет через границу. Стоит на краю — сначала шаг вглубь. Если внутри комнаты пути нет совсем — идёт через соседние.</li><li><b>Пиксели.</b> Когда ведро CPU полное (10 000), код делает из него пиксель — если средний расход CPU за последние {pixelCpuWindow} тиков не выше {pixelCpuMax}; пиксели копятся, не продаются. Время между пикселями — по настоящим часам; в «Сводке» среднее по последней тысяче и по последней сотне со стрелкой: зелёная ▲ — сотня быстрее, красная ▼ — медленнее. После пикселя ведро пустое — запаса CPU на тяжёлые тики нет, пока не накопится.</li><li><b>Респавн</b> делаешь в игре. Код замечает его (ни одной прежней нашей комнаты, но есть новая) и очищает всю память колонии: крипы, дороги, хабы и их номера, узлы, враги, нормы. Остаются только настройки, пиксели и среднее CPU. Старые планы узлов, новых хабов, построек и лимиты исследователей и охранников код не выполняет, пока сайт не пришлёт настройки после респавна. Сайт сам убирает их у себя и предупреждает — и даже если игра респавн не заметила: когда среди хабов нет ни одного прежнего.</li></ul>"
+  },
+  {
+   "t": "Разведка",
+   "h": "<ul><li>На карте у любой не своей комнаты (не хаба) есть кнопка <b>«Разведка»</b>. По ней строится разведчик (одна часть MOVE) в ближайшем к этой комнате по пути хабе — раньше носильщиков и рабочих, сразу после шахтёров.</li><li>Разведчик один на всех. Идёт в выбранную комнату и остаётся там, в стороне от источников и контроллера. По пути записывает, что видит в каждой комнате: владелец или резерв, уровень, безопасный режим, источники, минерал, вражеские башни, спавны, экстеншены, рампарты и крипы. Это видно в меню комнаты на карте (последние 30 комнат).</li><li>От вооружённых врагов ближе 5 клеток уходит на 6; когда отпустят — возвращается к цели.</li><li>Погиб или умер — нового по этому заказу не строят. Нажал «Разведка» на другой комнате — живой разведчик идёт туда, а если живого нет — строится новый.</li><li>«Отменить разведку» — разведчик остаётся, где стоит, и ждёт нового заказа.</li></ul>"
   }
  ]
 }
@@ -532,6 +536,7 @@ module.exports.loop = function () {
   updateColonies(ri);
   updateFounds();
   updateRemotes(ri);
+  updateRecon();
   if (Game.time % 10 === 0) assignRemoteWorkers();
   for (const roomName in bases) runBase(Game.rooms[roomName], bases[roomName], baseInfo(roomName), ri);
   trackSpawnBusy();
@@ -574,6 +579,7 @@ module.exports.loop = function () {
     else if (role === 'pioneer') { if (!runLoot(c, loot)) runPioneer(c, srcLoad); }
     else if (role === 'researcher') runResearcher(c, loot);
     else if (role === 'lhauler') { if (!fleeArmed(c) && !runLoot(c, loot)) runLHauler(c, res); }
+    else if (role === 'recon') runRecon(c);
   }
 
   trackSources();
@@ -673,6 +679,12 @@ function runBase(room, spawns, b, ri) {
     if (!ok && spawn.memory.q.s === 'free') spawn.memory.q = { t: Game.time, s: 'hold', r: 'miner', rm: room.name, in: Math.round(reserve) };
     return ok;
   };
+
+  // Разведчик по заказу игрока — из этого хаба (ближайшего к цели по пути)
+  if (Memory.recon && Memory.recon.want === room.name) {
+    if (fits([MOVE])) make([MOVE], 'v', { role: 'recon' });
+    return;
+  }
 
   // 3. Носильщики: норма в комплектах; не хватает меньше минимума — ждём, иначе делим недостающее поровну
   if (haulerStage) {
@@ -2124,6 +2136,68 @@ function recycle(c) {
   say(c, 'home');
 }
 
+// ---------- Разведка по заказу игрока ----------
+// CFG.recon = { rn: целевая комната, n: номер заказа }. Разведчик один: строится в ближайшем по пути хабе, если живого нет;
+// погиб или умер — нового по этому заказу не строим. Новый заказ — живой разведчик идёт туда.
+// Memory.recon: n — номер заказа, had — разведчик по нему уже был, hub — откуда строить, want — хаб, который должен строить сейчас
+function updateRecon() {
+  const o = plansOk() && CFG.recon && CFG.recon.rn ? CFG.recon : null, R = Memory.recon || (Memory.recon = {});
+  let sc = null;
+  for (const n in Game.creeps) if (Game.creeps[n].memory.role === 'recon') { sc = Game.creeps[n]; break; }
+  R.name = sc ? sc.name : null; R.want = null;
+  if (!o) { R.n = null; if (sc) sc.memory.target = null; return; } // отменили — разведчик остаётся, где стоит
+  if (R.n !== o.n) { R.n = o.n; R.had = false; R.hub = null; R.st = null; }
+  if (sc) { R.had = true; if (sc.memory.target !== o.rn) { sc.memory.target = o.rn; sc.memory.spot = null; } return; }
+  if (R.had) { R.st = 'dead'; return; } // по этому заказу разведчик уже был — нового не строим
+  if (!R.hub || !Game.rooms[R.hub] || !Game.rooms[R.hub].find(FIND_MY_SPAWNS).length) {
+    let best = null, bl = Infinity;
+    for (const n in Game.spawns) {
+      const hub = Game.spawns[n].room.name, r = hub === o.rn ? [] : Game.map.findRoute(hub, o.rn);
+      const len = Array.isArray(r) ? r.length : Infinity;
+      if (len < bl) { bl = len; best = hub; }
+    }
+    R.hub = best;
+  }
+  R.want = R.hub; R.st = R.hub ? 'spawn' : 'noroute';
+}
+function runRecon(c) {
+  const m = c.memory, R = Memory.recon || {};
+  if (m.seenR !== c.room.name || Game.time % 20 === 0) { recordIntel(c.room); m.seenR = c.room.name; }
+  // Вооружённые враги ближе 5 клеток — держим дистанцию
+  const armed = c.room.find(FIND_HOSTILE_CREEPS, { filter: h => h.getActiveBodyparts(ATTACK) + h.getActiveBodyparts(RANGED_ATTACK) > 0 });
+  if (armed.some(h => c.pos.getRangeTo(h) < 5)) {
+    const r = PathFinder.search(c.pos, armed.map(h => ({ pos: h.pos, range: 6 })), { flee: true, maxRooms: 2 });
+    if (r.path.length) c.move(c.pos.getDirectionTo(r.path[0]));
+    say(c, 'flee'); return;
+  }
+  const t = m.target;
+  if (!t) { say(c, 'scout'); return; } // заказа нет — стоит, где стоит
+  const inside = c.pos.x > 1 && c.pos.y > 1 && c.pos.x < 48 && c.pos.y < 48;
+  if (c.room.name !== t || !inside) {
+    c.moveTo(new RoomPosition(25, 25, t), { reusePath: 50, range: 20 });
+    R.st = 'go'; say(c, 'travel'); return;
+  }
+  R.st = 'here';
+  if (!m.spot || m.spot[2] !== t) m.spot = scoutSpot(c.room);
+  if (m.spot && (c.pos.x !== m.spot[0] || c.pos.y !== m.spot[1])) c.moveTo(m.spot[0], m.spot[1], { reusePath: 20 });
+  say(c, 'scout');
+}
+// Что разведчик увидел в комнате (последние 30 комнат): Memory.intel[комната]
+function recordIntel(room) {
+  const I = Memory.intel || (Memory.intel = {}), ctl = room.controller;
+  const hs = room.find(FIND_HOSTILE_CREEPS), st = room.find(FIND_HOSTILE_STRUCTURES);
+  const cnt = type => st.filter(s => s.structureType === type).length;
+  const mn = room.find(FIND_MINERALS)[0];
+  I[room.name] = { t: Game.time, at: Date.now(),
+    own: ctl && ctl.owner ? ctl.owner.username : '', lvl: ctl ? ctl.level : 0, res: ctl && ctl.reservation ? ctl.reservation.username : '',
+    safe: ctl && ctl.safeMode ? ctl.safeMode : 0, ctl: !!ctl, src: room.find(FIND_SOURCES).length, min: mn ? mn.mineralType : '',
+    tw: cnt(STRUCTURE_TOWER), sp: cnt(STRUCTURE_SPAWN), ext: cnt(STRUCTURE_EXTENSION), rp: cnt(STRUCTURE_RAMPART),
+    hc: hs.slice(0, 8).map(h => [h.owner.username, bodyStr(h)]), hn: hs.length,
+    armed: hs.some(h => h.getActiveBodyparts(ATTACK) + h.getActiveBodyparts(RANGED_ATTACK) > 0) ? 1 : 0 };
+  const keys = Object.keys(I);
+  if (keys.length > 30) keys.sort((a, b) => I[a].t - I[b].t).slice(0, keys.length - 30).forEach(k => delete I[k]);
+}
+
 // ---------- Смена профессии вместо спавна (внутри одной базы) ----------
 // Одно тело — две профессии: рабочий ↔ курьер (WORK+CARRY+MOVE), носильщик ↔ дальнобойщик (CARRY+MOVE).
 // Лишний — если его отряд выше нормы и после его ухода не станет ниже неё. Где нехватка — туда ближайшего лишнего.
@@ -2794,7 +2868,7 @@ function makeStats() {
     const m = Game.creeps[name].memory;
     total++;
     // В карточке базы — только те, кто работает в комнате базы; колонии и новые базы считают своих сами
-    if (m.troom || m.found || m.remote) continue;
+    if (m.troom || m.found || m.remote || m.role === 'recon') continue;
     if (m.role === 'guard') { gtot[m.home] = (gtot[m.home] || 0) + 1; if (Game.creeps[name].room.name !== m.home) continue; } // охранник — там, где сейчас стоит
     const r = roles[m.home] || (roles[m.home] = {});
     r[m.role] = (r[m.role] || 0) + 1;
@@ -2930,7 +3004,9 @@ function writeMap() {
   for (const rn in Memory.watch || {}) { const w = Memory.watch[rn]; if (w.redT) watch[rn] = { redT: w.redT, hostile: w.hostile || null }; }
   const balert = {};
   for (const rn in Memory.rooms) { const a = Memory.rooms[rn].alert; if (a && Game.time - a.t <= 3000) balert[rn] = a; }
-  saveSegment(1, { epoch: Memory.epoch || 0, t: Game.time, razed: Memory.razed || {}, at: Date.now(), staticT: Memory.mapStaticT, stats: makeStats(), rooms: rooms, col: col, found: found, watch: watch, balert: balert });
+  const R = Memory.recon || {}, rc = R.name && Game.creeps[R.name];
+  const recon = { n: R.n || 0, st: R.st || '', hub: R.hub || '', room: rc ? rc.room.name : '', ttl: rc ? rc.ticksToLive || 0 : 0 };
+  saveSegment(1, { epoch: Memory.epoch || 0, t: Game.time, razed: Memory.razed || {}, recon: recon, intel: Memory.intel || {}, at: Date.now(), staticT: Memory.mapStaticT, stats: makeStats(), rooms: rooms, col: col, found: found, watch: watch, balert: balert });
 }
 
 function writeMapStatic() {
