@@ -1,5 +1,5 @@
 /*@COLONY{
- "major": "88",
+ "major": "89",
  "fields": [
   {
    "g": "Рабочие",
@@ -374,7 +374,7 @@
   },
   {
    "t": "Охранники",
-   "h": "<p>Число задаётся в «Сводке» (кнопка ⚙ в рамке с крипами), по умолчанию 0; охранники появляются, когда вместимость хаба ≥ 690. В очереди спавна — после узлов, перед исследователями.</p><ul><li><b>Тело</b> (первым выбивают первое): TOUGH, ATTACK, RANGED_ATTACK, MOVE ×4, HEAL — 690.</li><li><b>Тревога</b> — враг в хабе или его узле. Все охранники идут: сначала в хаб, потом в узел, где врага заметили раньше. В другие кластеры не ходят.</li><li><b>Цель</b> — враг с наименьшим процентом здоровья. Каждый решает по своим целым частям: есть ATTACK — вплотную, бьёт и стреляет (ранен — лечится и стреляет); ATTACK выбит — держит 3 клетки и стреляет; бить нечем — держится в 6 клетках от врагов и лечится. Массовую атаку не используют.</li><li><b>Без тревоги</b> лечат раненых своих во всех комнатах кластера, иначе дежурят: по комнатам кластера, куда могут прийти инвейдеры (есть выход в комнату не под чьим контролем или резервом), поровну. Если таких нет — в комнате «Охранять здесь» из меню на карте, иначе в хабе.</li><li><b>Военное положение</b> — в узле враг с ATTACK или RANGED_ATTACK: курьеры, дальнобойщики, разведчик и рабочие на выезде держатся в 6 клетках, отходя к хабу; некуда — идут домой. Дошли до хаба — курьер становится рабочим, дальнобойщик — носильщиком. Шахтёры и клеймер работают дальше.</li><li><b>Кого бьют:</b> если где-то в кластере есть вооружённые враги — идут сначала к ним; если вооружённых нет — к любым, мирных тоже бьют. В комнате — сначала вооружённых (самого побитого), потом остальных.</li></ul>"
+   "h": "<p>Число задаётся в «Сводке» (кнопка ⚙ в рамке с крипами), по умолчанию 0; охранники появляются, когда вместимость хаба ≥ 690. В очереди спавна — после узлов, перед исследователями.</p><ul><li><b>Тело</b> (первым выбивают первое): TOUGH, ATTACK, RANGED_ATTACK, MOVE ×4, HEAL — 690.</li><li><b>Тревога</b> — враг в хабе или его узле. Все охранники идут: сначала в хаб, потом в узел, где врага заметили раньше. В другие кластеры не ходят.</li><li><b>Цель</b> — враг с наименьшим процентом здоровья. Как именно — см. «В бою» ниже. Массовую атаку не используют.</li><li><b>Без тревоги</b> лечат раненых своих во всех комнатах кластера, иначе дежурят: по комнатам кластера, куда могут прийти инвейдеры (есть выход в комнату не под чьим контролем или резервом), поровну. Если таких нет — в комнате «Охранять здесь» из меню на карте, иначе в хабе.</li><li><b>Военное положение</b> — в узле враг с ATTACK или RANGED_ATTACK: курьеры, дальнобойщики, разведчик и рабочие на выезде держатся в 6 клетках, отходя к хабу; некуда — идут домой. Дошли до хаба — курьер становится рабочим, дальнобойщик — носильщиком. Шахтёры и клеймер работают дальше.</li><li><b>Кого бьют:</b> если где-то в кластере есть вооружённые враги — идут сначала к ним; если вооружённых нет — к любым, мирных тоже бьют. В комнате — сначала вооружённых (самого побитого), потом остальных.</li><li><b>В бою</b> дистанция сама следует из того, какие части целы. Целое ATTACK — вплотную; ATTACK выбито, RANGED_ATTACK цело — на 3 клетки. Если у врага есть оружие, которого у нас уже нет, — держимся вне его досягаемости (от ближнего удара 3 клетки, от выстрела 4) и бьём тем, что осталось; к цели подходим в обход опасных клеток. Бить нечем — только вне досягаемости, дальше не убегаем. Починилось — снова подходим. Раненый лечит себя (в этот тик не бьёт вплотную, стрелять может).</li></ul>"
   },
   {
    "t": "Статистика источников",
@@ -398,7 +398,7 @@
   },
   {
    "t": "Армия",
-   "h": "<ul><li>В меню хаба на карте — <b>«Армия»</b>: сколько воинов и клетка сбора. Клетку можно поставить в любой комнате, хоть далеко за границами, и переставлять когда угодно.</li><li>Воины — с телом охранника (TOUGH, ATTACK, RANGED_ATTACK, 4 MOVE, HEAL, 690 энергии), строятся в своём хабе после охранников, пока их меньше заданного числа. Погибших заменяют.</li><li>Идут к клетке. В пути лечат себя и отстреливаются от тех, кто рядом, но не задерживаются.</li><li>В комнате клетки бьют всех врагов: сначала вооружённых крипов и башни, потом остальных крипов, потом чужие постройки (кроме контроллера) — каждый раз ближайших к клетке. Из этой комнаты не выходят.</li><li>Врагов нет — лечат своих в этой комнате, иначе стоят у клетки.</li><li><b>«Расформировать армию»</b> — воины становятся охранниками своего хаба.</li></ul>"
+   "h": "<ul><li>В меню хаба на карте — <b>«Армия»</b>: сколько воинов и клетка сбора. Клетку можно поставить в любой комнате, хоть далеко за границами, и переставлять когда угодно.</li><li>Воины — с телом охранника (TOUGH, ATTACK, RANGED_ATTACK, 4 MOVE, HEAL, 690 энергии), строятся в своём хабе после охранников, пока их меньше заданного числа. Погибших заменяют.</li><li>Идут к клетке. В пути лечат себя и отстреливаются от тех, кто рядом, но не задерживаются.</li><li>В комнате клетки бьют всех врагов: сначала вооружённых крипов и башни, потом остальных крипов, потом чужие постройки (кроме контроллера) — каждый раз ближайших к клетке. Из этой комнаты не выходят.</li><li>Врагов нет — лечат своих в этой комнате, иначе стоят у клетки.</li><li><b>«Расформировать армию»</b> — воины становятся охранниками своего хаба.</li><li><b>В бою</b> дистанция сама следует из того, какие части целы. Целое ATTACK — вплотную; ATTACK выбито, RANGED_ATTACK цело — на 3 клетки. Если у врага есть оружие, которого у нас уже нет, — держимся вне его досягаемости (от ближнего удара 3 клетки, от выстрела 4) и бьём тем, что осталось; к цели подходим в обход опасных клеток. Бить нечем — только вне досягаемости, дальше не убегаем. Починилось — снова подходим. Раненый лечит себя (в этот тик не бьёт вплотную, стрелять может).</li></ul>"
   }
  ]
 }
@@ -2367,6 +2367,37 @@ function fleeFrom(c, enemies, range) {
   if (r.path.length) { c.move(c.pos.getDirectionTo(r.path[0])); return true; }
   return false;
 }
+// ---------- Бой (охранники и воины) ----------
+// Дистанция сама следует из того, что цело: если у врага есть оружие, которого у нас нет (выбито), — держимся вне его досягаемости
+// (от ближнего удара — 3 клетки, от выстрела — 4) и бьём тем, что осталось. Починилось — снова подходим.
+// Целое ATTACK — вплотную; только RANGED_ATTACK — на 3 клетки; бить нечем — только вне досягаемости, не дальше.
+function fight(c, target, foes) {
+  const A = c.getActiveBodyparts(ATTACK), RA = c.getActiveBodyparts(RANGED_ATTACK), H = c.getActiveBodyparts(HEAL), hurt = c.hits < c.hitsMax;
+  const keep = [];
+  for (const f of foes) {
+    if (!A && f.getActiveBodyparts(ATTACK)) keep.push({ pos: f.pos, range: 3 });
+    if (!RA && f.getActiveBodyparts(RANGED_ATTACK)) keep.push({ pos: f.pos, range: 4 });
+  }
+  const d = c.pos.getRangeTo(target), want = A ? 1 : RA ? 3 : 0;
+  if (keep.some(k => c.pos.getRangeTo(k.pos) < k.range)) {
+    const r = PathFinder.search(c.pos, keep, { flee: true, maxRooms: 1 });
+    if (r.path.length) c.move(c.pos.getDirectionTo(r.path[0]));
+  } else if (want && d > want) {
+    // Подходим, обходя опасные клетки
+    c.moveTo(target, { reusePath: 0, range: want, costCallback: (rn, mx) => {
+      if (rn !== c.room.name) return;
+      for (const k of keep) for (let dx = -k.range + 1; dx < k.range; dx++) for (let dy = -k.range + 1; dy < k.range; dy++) {
+        const x = k.pos.x + dx, y = k.pos.y + dy;
+        if (x >= 0 && y >= 0 && x <= 49 && y <= 49) mx.set(x, y, 255);
+      }
+    } });
+  }
+  const first = list => list.sort((x, y) => (isArmed(y) - isArmed(x)) || (pct(x) - pct(y)))[0];
+  const adj = A ? (d <= 1 ? target : first(foes.filter(e => c.pos.isNearTo(e)))) : null;
+  if (H && hurt) c.heal(c); else if (adj) c.attack(adj);
+  if (RA) { const r3 = d <= 3 ? target : first(foes.filter(e => c.pos.getRangeTo(e) <= 3)); if (r3) c.rangedAttack(r3); }
+}
+
 function runGuard(c) {
   const m = c.memory, A = c.getActiveBodyparts(ATTACK), RA = c.getActiveBodyparts(RANGED_ATTACK), H = c.getActiveBodyparts(HEAL);
   const hurt = c.hits < c.hitsMax;
@@ -2383,27 +2414,8 @@ function runGuard(c) {
     // Сначала вооружённые (самый побитый из них), нет таких — любой, самый побитый
     const armedE = enemies.filter(isArmed), pool = armedE.length ? armedE : enemies;
     const target = pool.slice().sort((a, b) => pct(a) - pct(b))[0];
-    const inRange = enemies.filter(e => c.pos.getRangeTo(e) <= 3).sort((a, b) => (isArmed(b) - isArmed(a)) || (pct(a) - pct(b)));
-    const d = c.pos.getRangeTo(target);
-    if (A) {
-      // Ближний бой: вплотную к самому побитому
-      if (d > 1) c.moveTo(target, { reusePath: 0 });
-      const adj = enemies.filter(e => c.pos.isNearTo(e)).sort((a, b) => pct(a) - pct(b))[0];
-      if (H && hurt) c.heal(c); else if (adj) c.attack(adj);
-      if (RA && inRange.length) c.rangedAttack(adj || inRange[0]);
-      say(c, 'attack'); return;
-    }
-    if (RA) {
-      // Ближнего удара нет: держим 3 клетки и стреляем
-      if (d < 3) fleeFrom(c, enemies, 3); else if (d > 3) c.moveTo(target, { reusePath: 0, range: 3 });
-      if (inRange.length) c.rangedAttack(inRange[0]);
-      if (H && hurt) c.heal(c);
-      say(c, 'attack'); return;
-    }
-    // Бить нечем: держимся в 6 клетках от врагов и лечимся
-    if (enemies.some(e => c.pos.getRangeTo(e) < 6)) fleeFrom(c, enemies, 6);
-    if (H && hurt) c.heal(c);
-    say(c, 'flee'); return;
+    fight(c, target, enemies);
+    say(c, c.getActiveBodyparts(ATTACK) + c.getActiveBodyparts(RANGED_ATTACK) ? 'attack' : 'flee'); return;
   }
   // Тревоги нет: лечим своих по комнатам базы, иначе — дежурство
   if (H && hurt) c.heal(c);
@@ -2451,19 +2463,8 @@ function runSoldier(c) {
   let target = near(foes.filter(isArmed).concat(towers)) || near(foes);
   if (!target) target = near(c.room.find(FIND_HOSTILE_STRUCTURES, { filter: s => s.structureType !== STRUCTURE_CONTROLLER && s.hits }));
   if (target) {
-    const d = c.pos.getRangeTo(target);
-    if (A) {
-      if (d > 1) c.moveTo(target, { reusePath: 0 });
-      const adj = d <= 1 ? target : foes.filter(e => c.pos.isNearTo(e)).sort((x, y) => (isArmed(y) - isArmed(x)) || (pct(x) - pct(y)))[0];
-      if (H && hurt && !adj) c.heal(c); else if (adj) c.attack(adj); else if (H && hurt) c.heal(c);
-      if (RA) { const r3 = d <= 3 ? target : foes.filter(e => c.pos.getRangeTo(e) <= 3).sort((x, y) => isArmed(y) - isArmed(x))[0]; if (r3) c.rangedAttack(r3); }
-    } else if (RA) {
-      if (d > 3) c.moveTo(target, { reusePath: 0, range: 3 });
-      else if (d < 3 && foes.some(isArmed)) fleeFrom(c, foes.filter(isArmed), 3);
-      if (d <= 3) c.rangedAttack(target);
-      if (H && hurt) c.heal(c);
-    } else if (H && hurt) c.heal(c);
-    say(c, 'attack'); return;
+    fight(c, target, foes);
+    say(c, c.getActiveBodyparts(ATTACK) + c.getActiveBodyparts(RANGED_ATTACK) ? 'attack' : 'flee'); return;
   }
   // Врагов нет: лечим своих в этой комнате, потом — к клетке
   if (H && hurt) { c.heal(c); }
