@@ -141,7 +141,7 @@
   .facts div{white-space:nowrap;max-width:100%}
   .crew{border:1px solid var(--line);background:rgba(255,255,255,.04);border-radius:8px;padding:8px 10px;margin:8px 0}.facts div.wide{white-space:normal;flex-basis:100%}.facts em{font-style:normal;color:var(--mute)}
   .crew>div{flex-basis:100%;white-space:normal}
-  .crew{position:relative;padding-right:52px}.crew em{font-style:normal;color:var(--mute)}
+  .crew{position:relative;padding-right:52px}.crew em{font-style:normal;color:var(--mute)}.crew small{color:var(--mute);font-size:14px}
   .crew .gear{position:absolute;top:4px;right:4px;min-height:40px;width:42px;padding:0;font-size:22px;line-height:1;flex-basis:auto}
   .info{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-left:8px;border-radius:50%;border:1px solid var(--mute);color:var(--mute);font:italic 700 13px Georgia,serif;cursor:help;vertical-align:middle;user-select:none}
   #crewPop{position:fixed;z-index:35;display:none;background:#101213;border:1px solid var(--line);border-radius:10px;padding:8px 12px;box-shadow:0 6px 20px rgba(0,0,0,.5);font-size:15px}
@@ -1894,7 +1894,7 @@ function renderCrew() {
     box.append(r);
   };
   if (crewScope === 'h') {
-  row('Рабочие', sumSets(b.wSizes), crewFor('w', b.num), v => setCrew('w', b.num, v), true, 200);
+  row('Рабочие', sumSets(b.wSizes), crewFor('w', b.num), v => setCrew('w', b.num, v), true, 200, (b.conts || 0) >= 2 ? (b.wWork === false ? 'сейчас нет стройки и ремонта — новые не спавнятся' : 'спавнятся, когда есть стройка или ремонт') : '');
   row('Носильщики', sumSets(b.hSizes), crewFor('h', b.num), v => setCrew('h', b.num, v), true, 200, (b.conts || 0) < 2 ? 'появятся, когда будет 2 контейнера' : '');
   const fr = F.find(x => x.id === 'researchers');
   if (fr) row('Исследователи', (b.roles && b.roles.researcher) || 0, resFor(b.num), v => { RES[b.num] = Math.max(fr.min, Math.min(fr.max, v)); store.set('colony.resByBase', RES); }, false, fr.max);
@@ -1995,7 +1995,8 @@ function renderStatsInner() {
     // Крипы этой комнаты — в отдельной рамке
     const crew = el('div', 'facts crew');
     crew.append(gearBtn(b.num, 'h'));
-    crewLine(crew, 'Рабочие', sumSets(b.wSizes), crewFor('w', b.num), true, 'worker', b.wSizes);
+    crewLine(crew, 'Рабочие', sumSets(b.wSizes), b.wWork === false ? 0 : crewFor('w', b.num), true, 'worker', b.wSizes);
+    if (b.wWork === false) crew.lastChild.append(el('small', '', ' · нет стройки и ремонта'));
     if ((b.conts || 0) >= 2 || sumSets(b.hSizes)) crewLine(crew, 'Носильщики', sumSets(b.hSizes), crewFor('h', b.num), true, 'hauler', b.hSizes);
     if (F.some(x => x.id === 'researchers')) crewLine(crew, 'Исследователи', (b.roles && b.roles.researcher) || 0, resFor(b.num));
     for (const r in b.roles) if (!['worker', 'hauler', 'researcher', 'guard'].includes(r)) crewLine(crew, ROLES_PL[r] || r, b.roles[r]);
