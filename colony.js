@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "99",
+ "major": "100",
  "fields": [
   {
    "g": "Рабочие",
@@ -42,7 +42,7 @@
    "g": "Рабочие",
    "id": "repairPercent",
    "l": "Чинить постройки при прочности ниже, %",
-   "h": "Рабочий чинит до полной прочности. Стены и рампарты не трогает.",
+   "h": "Рабочий чинит до полной прочности (стены и рампарты — до потолка из группы «Стены и рампарты»).",
    "d": 50,
    "min": 1,
    "max": 100
@@ -158,7 +158,7 @@
    "g": "Башни",
    "id": "towerRepair",
    "l": "Чинит в пределах, клеток",
-   "h": "Ремонт — как у рабочих: начинает, когда прочность ниже порога рабочих, и чинит до полной. Стены и рампарты не трогает.",
+   "h": "Ремонт — как у рабочих: начинает, когда прочность ниже порога рабочих, и чинит до полной (стены и рампарты — до их потолка).",
    "d": 5,
    "min": 0,
    "max": 50
@@ -167,10 +167,19 @@
    "g": "Башни",
    "id": "towerFill",
    "l": "Носильщики везут в башню, когда в ней меньше",
-   "h": "Башня вмещает 1000. Носильщик везёт в неё после спавна и экстеншенов, но раньше контейнеров.",
+   "h": "Башня вмещает 1000. Носильщик везёт в неё после спавна и экстеншенов, но раньше контейнеров. А когда контейнерам энергия не нужна (повёз бы в хранилище), дополняет башню до полной.",
    "d": 800,
    "min": 10,
    "max": 1000
+  },
+  {
+   "g": "Стены и рампарты",
+   "id": "wallHits",
+   "l": "Чинить стены и рампарты до прочности",
+   "h": "Один потолок для стен и рампартов. Строятся они с прочностью 1; чинят рабочие и башни по общему правилу: начинают ниже порога ремонта рабочих (в % от этого потолка) и чинят до него. У рампарта игра ограничивает прочность уровнем контроллера (300 000 на 2-м, 1 000 000 на 3-м …), тогда чинят до игрового потолка. 0 — не чинить совсем.",
+   "d": 100000,
+   "min": 0,
+   "max": 300000000
   },
   {
    "g": "Хранилище",
@@ -442,7 +451,11 @@
   },
   {
    "t": "Башни",
-   "h": "<ul><li><b>Строит игрок:</b> в меню хаба «Построить» → «Башня», потом клетка. Игра даёт башен: 1 с 3 уровня контроллера, 2 с 5-го, 3 с 7-го, 6 на 8-м. Место можно занять раньше — стройка начнётся, когда уровень позволит, в общей очереди больших построек.</li><li><b>Что делает</b> каждый тик, по порядку: бьёт ближайшего врага в пределах {towerFight} клеток; если врагов нет — лечит ближайшего своего раненого в пределах {towerFight}; если и таких нет — чинит в пределах {towerRepair} клеток по правилу рабочих: начинает ниже {repairPercent}% и чинит до полной, стены и рампарты не трогает, дороги — только те, что чинили бы рабочие.</li><li>Любое действие стоит 10 энергии. Сила зависит от расстояния: до 5 клеток полная (атака 600, лечение 400, ремонт 800), дальше падает, с 20 клеток — четверть.</li><li><b>Наполнение:</b> носильщик везёт в башню, где меньше {towerFill}, — после спавна и экстеншенов, но раньше контейнеров и хранилища. Опустели спавн или экстеншены — разворачивается к ним.</li></ul>"
+   "h": "<ul><li><b>Строит игрок:</b> в меню хаба «Построить» → «Башня», потом клетка. Игра даёт башен: 1 с 3 уровня контроллера, 2 с 5-го, 3 с 7-го, 6 на 8-м. Место можно занять раньше — стройка начнётся, когда уровень позволит, в общей очереди больших построек.</li><li><b>Что делает</b> каждый тик, по порядку: бьёт ближайшего врага в пределах {towerFight} клеток; если врагов нет — лечит ближайшего своего раненого в пределах {towerFight}; если и таких нет — чинит в пределах {towerRepair} клеток по правилу рабочих: начинает ниже {repairPercent}% и чинит до полной (стены и рампарты — до {wallHits}), дороги — только те, что чинили бы рабочие.</li><li>Любое действие стоит 10 энергии. Сила зависит от расстояния: до 5 клеток полная (атака 600, лечение 400, ремонт 800), дальше падает, с 20 клеток — четверть.</li><li><b>Наполнение:</b> носильщик везёт в башню, где меньше {towerFill}, — после спавна и экстеншенов, но раньше контейнеров и хранилища. Когда контейнерам энергия не нужна (повёз бы в хранилище) — дополняет башню до полной. Опустели спавн или экстеншены — разворачивается к ним.</li></ul>"
+  },
+  {
+   "t": "Стены и рампарты",
+   "h": "<ul><li><b>Строит игрок:</b> в меню хаба «Построить» → «Стена» или «Рампарт», потом клетка. С 2 уровня контроллера; постройка стоит 1 энергию, прочность после постройки — 1.</li><li><b>Стена</b> не пропускает никого и не ветшает; дорогу под ней убирают. <b>Рампарт</b> пропускает только наших, держит врагов и закрывает то, что стоит на его клетке; дорогу под ним не трогают. Ветшает: без ремонта теряет 300 прочности каждые 100 тиков.</li><li><b>Ремонт:</b> рабочие (и башни в пределах {towerRepair} клеток) — по общему правилу: начинают, когда прочность ниже {repairPercent}% от потолка {wallHits}, и чинят до него. У рампарта игра ограничивает прочность уровнем контроллера — тогда до игрового потолка. Пока есть такой ремонт, это работа, ради которой спавнятся рабочие.</li><li>Один рабочий чинит 100 прочности в тик за каждую часть WORK и тратит на это 1 энергию за часть.</li></ul>"
   }
  ]
 }
@@ -906,9 +919,8 @@ function hubHasJob(room, num) {
   }
   if (rooms.some(r => r.find(FIND_MY_CONSTRUCTION_SITES).length || (r !== room && dismantleTarget(r)))) return true;
   return rooms.some(r => r.find(FIND_STRUCTURES, { filter: s =>
-    s.hits < s.hitsMax * CFG.repairPercent / 100 &&
-    s.structureType !== STRUCTURE_WALL && s.structureType !== STRUCTURE_RAMPART &&
-    (s.my || s.structureType === STRUCTURE_ROAD || (s.structureType === STRUCTURE_CONTAINER && r === room)) && roadUsed(s) }).length > 0);
+    s.hits < repMax(s) * CFG.repairPercent / 100 &&
+    (s.my || s.structureType === STRUCTURE_ROAD || ((s.structureType === STRUCTURE_CONTAINER || s.structureType === STRUCTURE_WALL) && r === room)) && roadUsed(s) }).length > 0);
 }
 function pioneersFor(T) { const v = ownCount('pioneersAt', T); return v === undefined ? CFG.pioneersDef : v; }
 
@@ -1291,9 +1303,13 @@ function roadUsed(s) {
   return !!e && e[0] - (Game.time - e[1]) >= CFG.roadKeep;
 }
 
+// До какой прочности чинить: стены и рампарты — до потолка из настроек (не выше игрового), остальное — до полной
+function repMax(s) {
+  return s.structureType === STRUCTURE_WALL || s.structureType === STRUCTURE_RAMPART ? Math.min(s.hitsMax || 0, CFG.wallHits || 0) : s.hitsMax;
+}
 function stillValid(task, t) {
   if (task === 'fill') return t.store.getFreeCapacity(RESOURCE_ENERGY) > 0;
-  if (task === 'repair') return t.hits < t.hitsMax;
+  if (task === 'repair') return t.hits < repMax(t);
   return true;
 }
 
@@ -1306,9 +1322,8 @@ function pickTask(c, canFill, res) {
   const site = c.pos.findClosestByRange(FIND_MY_CONSTRUCTION_SITES);
   if (site) return { task: 'build', t: site };
   const dmg = c.pos.findClosestByRange(FIND_STRUCTURES, { filter: s =>
-    s.hits < s.hitsMax * CFG.repairPercent / 100 &&
-    s.structureType !== STRUCTURE_WALL && s.structureType !== STRUCTURE_RAMPART &&
-    (s.my || s.structureType === STRUCTURE_ROAD || s.structureType === STRUCTURE_CONTAINER) && roadUsed(s) });
+    s.hits < repMax(s) * CFG.repairPercent / 100 &&
+    (s.my || s.structureType === STRUCTURE_ROAD || s.structureType === STRUCTURE_CONTAINER || s.structureType === STRUCTURE_WALL) && roadUsed(s) });
   if (dmg) return { task: 'repair', t: dmg };
   if (room.controller && room.controller.my) return { task: 'upgrade', t: room.controller };
   return { task: null, t: null };
@@ -1325,10 +1340,10 @@ function dropGive(res, m) {
   m.give = null; m.chain = null;
 }
 // Цепочка ближайших спавна и экстеншенов, пока хватает энергии; сразу бронируем
-function towerToFill(c, home, res) {
+function towerToFill(c, home, res, full) {
   if (c.room.name !== home.name) return null;
   const list = home.find(FIND_MY_STRUCTURES, { filter: s => s.structureType === STRUCTURE_TOWER &&
-    s.store[RESOURCE_ENERGY] + (res.give[s.id] || 0) < CFG.towerFill && s.store.getFreeCapacity(RESOURCE_ENERGY) - (res.give[s.id] || 0) > 0 });
+    (full || s.store[RESOURCE_ENERGY] + (res.give[s.id] || 0) < CFG.towerFill) && s.store.getFreeCapacity(RESOURCE_ENERGY) - (res.give[s.id] || 0) > 0 });
   return list.length ? c.pos.findClosestByRange(list) : null;
 }
 
@@ -1347,10 +1362,9 @@ function runTowers(room) {
     if (h) { t.heal(h); continue; }
     // Ремонт — как у рабочих: начинаем ниже {repairPercent}%, чиним до полной; только в пределах towerRepair клеток
     let s = tw[t.id] && Game.getObjectById(tw[t.id]);
-    if (!s || s.hits >= s.hitsMax || t.pos.getRangeTo(s) > CFG.towerRepair || !roadUsed(s)) {
-      if (!dmg) dmg = room.find(FIND_STRUCTURES, { filter: x => x.hits < x.hitsMax * CFG.repairPercent / 100 &&
-        x.structureType !== STRUCTURE_WALL && x.structureType !== STRUCTURE_RAMPART &&
-        (x.my || x.structureType === STRUCTURE_ROAD || x.structureType === STRUCTURE_CONTAINER) && roadUsed(x) });
+    if (!s || s.hits >= repMax(s) || t.pos.getRangeTo(s) > CFG.towerRepair || !roadUsed(s)) {
+      if (!dmg) dmg = room.find(FIND_STRUCTURES, { filter: x => x.hits < repMax(x) * CFG.repairPercent / 100 &&
+        (x.my || x.structureType === STRUCTURE_ROAD || x.structureType === STRUCTURE_CONTAINER || x.structureType === STRUCTURE_WALL) && roadUsed(x) });
       s = near(t, dmg, CFG.towerRepair);
     }
     if (s) { tw[t.id] = s.id; t.repair(s); } else delete tw[t.id];
@@ -1706,6 +1720,8 @@ function runHauler(c, res) {
       // Самый пустой контейнер полон на {storagePct}% и больше (или места нет) — везём в хранилище; взятое из хранилища туда не возвращаем
       const st = home.storage && home.storage.my ? home.storage : null;
       if (st && m.from !== st.id && room2(st) > 0 && (!best || bestHave >= best.store.getCapacity(RESOURCE_ENERGY) * CFG.storagePct / 100)) best = st;
+      // Контейнерам энергия не нужна (повезли бы в хранилище или некуда) — сначала дополняем башни до полной
+      if (!best || best === st) { const tf = towerToFill(c, home, res, true); if (tf) best = tf; }
       g = best;
       if (g) {
         const a = Math.min(energy, room2(g));
@@ -1764,8 +1780,8 @@ function runRazes() {
 }
 
 // ---------- Постройки, заданные на сайте: CFG.builds = { комната: [{ t: 'storage', x, y }] } ----------
-const BUILD_TYPES = { storage: STRUCTURE_STORAGE, container: STRUCTURE_CONTAINER, tunnel: STRUCTURE_ROAD, tower: STRUCTURE_TOWER };
-const BUILD_WALK = { container: true, tunnel: true }; // по ним ходят — дорогу под ними не трогаем
+const BUILD_TYPES = { storage: STRUCTURE_STORAGE, container: STRUCTURE_CONTAINER, tunnel: STRUCTURE_ROAD, tower: STRUCTURE_TOWER, wall: STRUCTURE_WALL, rampart: STRUCTURE_RAMPART };
+const BUILD_WALK = { container: true, tunnel: true, rampart: true }; // по ним ходят — дорогу под ними не трогаем
 function plannedBuilds(rn) { return plansOk() ? ((CFG.builds || {})[rn] || []).filter(b => BUILD_TYPES[b.t]) : []; }
 function plannedAt(rn, x, y, solidOnly) { return plannedBuilds(rn).some(b => b.x === x && b.y === y && !(solidOnly && BUILD_WALK[b.t])); }
 // Ставит стройку, когда уровень контроллера позволяет; отчёт — в Memory.rooms[rn].bld для сайта

@@ -470,7 +470,7 @@ const saveSend = () => store.set('colony.sends', SEND);
 let GBB = store.get('colony.guardsByBase', {}), GA = store.get('colony.guardAt', {});
 // Постройки с карты: { комната: [{ t: 'storage', x, y }] }
 let BLD = store.get('colony.builds', {});
-const BUILD_KINDS = { storage: { name: 'Хранилище', lvl: 4, one: true }, container: { name: 'Контейнер', lvl: 0, note: 'до 5 в комнате вместе с автоматическими' }, tunnel: { name: 'Туннель', lvl: 0, note: 'только на клетке стены · 45 000 энергии' }, tower: { name: 'Башня', lvl: 3, note: 'башен: 1 с 3 уровня, 2 с 5-го, 3 с 7-го, 6 на 8-м · место можно занять сразу' } };
+const BUILD_KINDS = { storage: { name: 'Хранилище', lvl: 4, one: true }, container: { name: 'Контейнер', lvl: 0, note: 'до 5 в комнате вместе с автоматическими' }, tunnel: { name: 'Туннель', lvl: 0, note: 'только на клетке стены · 45 000 энергии' }, tower: { name: 'Башня', lvl: 3, note: 'башен: 1 с 3 уровня, 2 с 5-го, 3 с 7-го, 6 на 8-м · место можно занять сразу' }, wall: { name: 'Стена', lvl: 2, note: 'с 2 уровня · не пропускает никого' }, rampart: { name: 'Рампарт', lvl: 2, note: 'с 2 уровня · пропускает только наших, можно поверх постройки' } };
 const saveBld = () => store.set('colony.builds', BLD);
 // Сколько крипов задаёт игрок: w — рабочие (компл.) и h — носильщики (компл.) по хабам, c — курьеры и l — дальнобойщики (компл.) по узлам, p — строители по новым хабам
 let CREW = Object.assign({ w: {}, h: {}, c: {}, l: {}, p: {} }, store.get('colony.crew', {}));
@@ -1735,7 +1735,7 @@ async function pickTap(e) {
     if (roomName(rx, ry) !== p.rn || x < 1 || y < 1 || x > 48 || y > 48) { showAge(); draw(); return; }
     if (p.build.t === 'tunnel' && terrainRaw[p.rn] && !isWall(p.rn, x, y)) { $('mapSt').textContent = 'Туннель — только на клетке стены. Выбери ещё раз: «Построить» → «Туннель»'; draw(); return; }
     const l = BLD[p.rn] = BLD[p.rn] || [], q = { t: p.build.t, x, y };
-    if (l.some((o, j) => j !== p.build.i && o.x === x && o.y === y)) { $('mapSt').textContent = 'Эта клетка уже занята другой постройкой'; draw(); return; }
+    if (l.some((o, j) => j !== p.build.i && o.x === x && o.y === y && (o.t === 'rampart') === (q.t === 'rampart'))) { $('mapSt').textContent = 'Эта клетка уже занята другой постройкой'; draw(); return; }
     if (p.build.i >= 0 && l[p.build.i]) l[p.build.i] = q; else l.push(q);
     saveBld(); build(); draw();
     $('mapSt').textContent = BUILD_KINDS[q.t].name + ': ' + p.rn + ' ' + x + ',' + y + '. ' + SEND_HINT;
