@@ -2163,6 +2163,7 @@ function renderStatsInner() {
     if (F.some(x => x.id === 'researchers')) crewLine(crew, 'Исследователи', (b.roles && b.roles.researcher) || 0, resFor(b.num));
     for (const r in b.roles) if (!['worker', 'hauler', 'researcher', 'guard', 'messenger'].includes(r)) crewLine(crew, ROLES_PL[r] || r, b.roles[r]);
     if (SEND[b.num] || (b.roles && b.roles.messenger)) crewLine(crew, 'Посыльные' + (SEND[b.num] ? ' → хаб ' + SEND[b.num] : ''), (b.roles && b.roles.messenger) || 0);
+    if (SEND[b.num] && b.sendHold) crew.lastChild.append(el('small', '', ' · пауза: в кластере стройка или ремонт'));
     if (GBB[b.num] || b.guards) crewLine(crew, 'Охранники (у хаба всего)', b.guards || 0, GBB[b.num] || 0);
     if (ARMY[b.num] || b.soldiers) crewLine(crew, 'Воины (армия' + (ARMY[b.num] ? ' → ' + ARMY[b.num].rn : '') + ')', b.soldiers || 0, ARMY[b.num] ? ARMY[b.num].n : 0);
     // Очередь спавна: кого делает или ждёт и для какой комнаты (мини-карта комнаты)
