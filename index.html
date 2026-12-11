@@ -1474,7 +1474,7 @@ function openRoomMenu(l, e) {
     if ($('rmDev')) $('rmDev').addEventListener('click', () => { p.okDev = c.redT; applyRem(rn); });
     $('rmDrop').addEventListener('click', () => { delete REM[rn]; applyRem(rn); });
     $('rmTun').addEventListener('click', () => startBuildPick(rn, 'tunnel', -1));
-    $('rmRaze').addEventListener('click', () => { pick = { rn, raze: true }; menu.style.display = 'none'; $('mapSt').textContent = 'Нажми дорогу или туннель в ' + rn + ', который больше не чинить (нажатие вне комнаты — отмена)'; draw(); });
+    $('rmRaze').addEventListener('click', () => { pick = { rn, raze: true }; menu.style.display = 'none'; $('mapSt').textContent = 'Нажми в ' + rn + ' контейнер (его разберёт рабочий хаба) или дорогу/туннель (перестанут чинить); нажатие вне комнаты — отмена'; draw(); });
   }
   $('rmClose').addEventListener('click', () => { menu.style.display = 'none'; });
   menu.style.display = 'block';
@@ -1661,7 +1661,7 @@ const RAZE_ERR = { '-1': 'комната не твоя — игра даёт с�
 function razeTargets(rn, x, y) {
   const out = [], sl = (stat && stat.rooms && stat.rooms[rn]) || [], lr = live && live.rooms && live.rooms[rn];
   const hub = ((live && live.stats && live.stats.bases) || []).some(b => b.room === rn);
-  for (const o of sl) if (o[0] === x && o[1] === y && o[2] !== 'mineral' && o[2] !== 'controller' && (hub || o[2] === 'road')) out.push({ t: o[2], x, y });
+  for (const o of sl) if (o[0] === x && o[1] === y && o[2] !== 'mineral' && o[2] !== 'controller' && (hub || o[2] === 'road' || o[2] === 'container')) out.push({ t: o[2], x, y });
   if (lr && hub) for (const cs of lr.cs) if (cs[0] === x && cs[1] === y && cs[5]) out.push({ t: cs[2], x, y, cs: 1 });
   return out;
 }
@@ -1674,7 +1674,7 @@ function razeAdd(rn, q) {
 }
 function razeChoose(rn, x, y, e) {
   const list = razeTargets(rn, x, y);
-  if (!list.length) { $('mapSt').textContent = 'На клетке ' + x + ',' + y + ' нечего сносить' + (((live && live.stats && live.stats.bases) || []).some(b => b.room === rn) ? '' : ' (в узле — только дороги и туннели)'); return; }
+  if (!list.length) { $('mapSt').textContent = 'На клетке ' + x + ',' + y + ' нечего сносить' + (((live && live.stats && live.stats.bases) || []).some(b => b.room === rn) ? '' : ' (в узле — только дороги, туннели и контейнеры)'); return; }
   if (list.length === 1) { razeAdd(rn, list[0]); return; }
   menu.innerHTML = '<b>' + esc(rn) + ' ' + x + ',' + y + '</b><p>Что снести?</p>' + list.map((q, i) => '<div class="bar" style="margin:6px 0"><button data-rz="' + i + '">' + esc((noRepQ(q) ? 'не чинить: ' : '') + razeName(q, rn)) + '</button></div>').join('') + '<div class="bar"><button id="rmClose">Отмена</button></div>';
   menu.querySelectorAll('button[data-rz]').forEach(b => b.addEventListener('click', () => razeAdd(rn, list[+b.dataset.rz])));
@@ -1692,7 +1692,8 @@ function openRazeMenu(h, e) {
   const g = gameState(), sentL = (g && (g.cfg.razes || {})[h.rn]) || [];
   menu.innerHTML = '<b>' + esc(h.rn) + '</b>' + h.l.map((q, i) => {
     const res = razeRes(q), sent = sentL.some(o => o.n === q.n);
-    const st = res !== undefined ? 'не получилось: ' + (RAZE_ERR[res] || 'код ' + res) : sent ? 'отправлено, ждёт игры' : 'не отправлено в игру';
+    const hubR = ((live && live.stats && live.stats.bases) || []).some(b => b.room === h.rn);
+    const st = res !== undefined ? 'не получилось: ' + (RAZE_ERR[res] || 'код ' + res) : sent ? (hubR ? 'отправлено, ждёт игры' : 'разберёт рабочий хаба на выезде (узел 2–3 уровня)') : 'не отправлено в игру';
     if (noRepQ(q)) return '<p>' + esc(razeName(q, h.rn)) + ' · не чинится' + (sent ? '' : ' (не отправлено в игру)') + '</p><div class="bar"><button data-un="' + i + '">Вернуть ремонт</button></div>';
     return '<p>Снести ' + esc(razeName(q, h.rn)) + ' · ' + st + '</p><div class="bar"><button data-un="' + i + '">' + (res !== undefined ? 'Убрать' : 'Не сносить') + '</button></div>';
   }).join('') + '<div class="bar"><button id="rmClose">Закрыть</button></div>';
