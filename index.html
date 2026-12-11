@@ -2056,6 +2056,9 @@ function renderIdle() {
   const row = (name, val) => { const r = el('div', 'cRow'), nm = el('div', 'nm'); nm.append(document.createTextNode(name), el('small', '', val)); r.append(nm); box.append(r); };
   box.append(el('h4', '', 'Хаб ' + b.num + ' · ' + b.room));
   row('Носильщики без дела', share(g(b.num + '|hIdle'), g(b.num + '|hAll')));
+  { const n = g(b.num + '|hShortN'), all = g(b.num + '|hTake');
+    row('Носильщики недобрали из контейнеров', !all ? 'из контейнеров не брали' : !n ? 'всегда заполнялись (' + all + ' раз)' :
+      n + ' раз из ' + all + ' (' + Math.round(n / all * 100) + '%) · не хватило всего ' + n0(g(b.num + '|hShort')) + ' энергии, в среднем ' + n0(g(b.num + '|hShort') / n) + ' за раз'); }
   row('Носильщики вернули в тот же контейнер', g(b.num + '|hBack') ? g(b.num + '|hBack') + ' раз' : 'ни разу');
   row('Хранилище: положили носильщики', n0(g(b.num + '|stIn')) + ' энергии');
   row('Хранилище: взяли носильщики', n0(g(b.num + '|stOutH')) + ' энергии');
