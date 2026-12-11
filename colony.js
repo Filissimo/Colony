@@ -1,5 +1,6 @@
-/*@COLONY{
- "major": "91",
+/*@COLONY
+{
+ "major": "92",
  "fields": [
   {
    "g": "Рабочие",
@@ -386,7 +387,7 @@
   },
   {
    "t": "Очередь спавна",
-   "h": "<ol style=\"margin:8px 0;padding-left:20px\"><li>Не осталось ни рабочих, ни носильщиков — сразу маленький рабочий из того, что есть.</li><li>Шахтёры (с заранней сменой).</li><li>Носильщики до нормы.</li><li>Исследователи (с заранней сменой).</li><li>Рабочие до нормы.</li><li>Дальние комнаты: клеймер, шахтёры, разведчик, клеймер, шахтёры, дальнобойщики или курьеры.</li></ol>"
+   "h": "<ol style=\"margin:8px 0;padding-left:20px\"><li>Не осталось ни рабочих, ни носильщиков — сразу маленький рабочий из того, что есть.</li><li>Шахтёры (с заранней сменой).</li><li>Носильщики до нормы.</li><li>Исследователи (с заранней сменой).</li><li>Рабочие до нормы.</li><li>Дальние комнаты: клеймер, шахтёры, разведчик, клеймер, шахтёры, дальнобойщики или курьеры.</li><li>В самом конце — посыльные, если хаб шлёт энергию в другой кластер.</li></ol>"
   },
   {
    "t": "Общее",
@@ -403,6 +404,10 @@
   {
    "t": "Простои",
    "h": "<ul><li>В «Сводке» у хаба кнопка <b>«Простои»</b> — за весь кластер, за последние 1500 тиков (считается по сотням тиков, так что окно — от 1400 до 1500).</li><li><b>Носильщики:</b> сколько крипо-тиков без дела (нечего везти или ждут у пустого контейнера, пока довезут) и сколько раз вернули энергию в тот же контейнер, откуда взяли.</li><li><b>Хранилище:</b> сколько энергии положили носильщики, сколько взяли носильщики и сколько — рабочие.</li><li><b>По каждому узлу отдельно:</b> дальнобойщики — сколько ждали у полного контейнера хаба и сколько ждали энергию у контейнера узла; курьеры — сколько без дела (нечего брать, очередь у источника, полный контейнер хаба).</li><li>Проценты — от всего времени жизни крипов этой роли за окно; «в среднем» — сколько крипов простаивало одновременно.</li></ul>"
+  },
+  {
+   "t": "Посыльные",
+   "h": "<ul><li>В меню хаба на карте — <b>«Отправка энергии»</b>: выбираешь хаб, куда слать. Хаб шлёт только в один хаб; принимать хаб может от скольких угодно.</li><li><b>Посыльный</b> — тело носильщика с наибольшим числом комплектов ({haulerMaxSets}, сколько позволяет вместимость хаба). Строится последним в очереди спавна, всегда, когда спавну больше некого строить, и только когда в хабе есть носильщики (2 контейнера).</li><li>Наполняется из контейнера хаба, который ближе всех к выходу в сторону цели (кроме контейнера у контроллера). Бронирует себе полный груз — носильщики оттуда не берут — и ждёт, пока там накопится на полный груз.</li><li>Полный — едет в целевой хаб. Приехал — сразу становится носильщиком того хаба (с грузом) и остаётся там до конца жизни. В пути от вооружённых врагов отходит, как курьеры.</li><li>Отправку отменили, пока посыльный не нагрузился, — он становится носильщиком своего хаба. Перевели на другой хаб — повезёт туда. Нагруженный едет, куда ехал. Целевого хаба больше нет — остаётся носильщиком своего.</li></ul>"
   }
  ]
 }
@@ -532,6 +537,8 @@ module.exports.loop = function () {
       x.lsets += c.body.filter(p => p.type === CARRY).length;
       if (m.take) res.take[m.take.id] = (res.take[m.take.id] || 0) + m.take.a;
       if (m.full && m.drop) res.come[m.drop] = (res.come[m.drop] || 0) + c.store[RESOURCE_ENERGY];
+    } else if (m.role === 'messenger') {
+      if (m.take) res.take[m.take.id] = (res.take[m.take.id] || 0) + m.take.a;
     }
   }
 
@@ -592,6 +599,7 @@ module.exports.loop = function () {
     else if (role === 'lhauler') { if (!fleeArmed(c) && !runLoot(c, loot)) runLHauler(c, res); }
     else if (role === 'recon') runRecon(c);
     else if (role === 'soldier') runSoldier(c);
+    else if (role === 'messenger') { if (!fleeArmed(c)) runMessenger(c, res); }
     idleCount(c, hubNum);
   }
 
@@ -651,7 +659,7 @@ function runBase(room, spawns, b, ri) {
   spawn.memory.q = { t: Game.time, s: 'free' };
   const make = (body, prefix, memory) => {
     const cost = bodyCost(body), wait = cost > room.energyAvailable;
-    spawn.memory.q = { t: Game.time, s: wait ? 'wait' : 'go', r: memory.role, rm: memory.troom || memory.found || room.name, c: cost };
+    spawn.memory.q = { t: Game.time, s: wait ? 'wait' : 'go', r: memory.role, rm: memory.troom || memory.found || memory.dest || room.name, c: cost };
     if (wait) { spawn.memory.wantT = Game.time; return; } // надо, но ждёт энергию
     spawn.spawnCreep(body, prefix + num + '_' + Game.time.toString(36), { memory: Object.assign({ home: room.name }, memory) });
   };
@@ -759,9 +767,63 @@ function runBase(room, spawns, b, ri) {
     if (fits(GUARD_BODY)) make(GUARD_BODY, 'a', { role: 'soldier', num: num });
     return;
   }
-  // 7. Исследователи — последними
-  if (rDue <= 0 && fits(mBody)) make(mBody, 'r', { role: 'researcher' });
+  // 7. Исследователи
+  if (rDue <= 0) { if (fits(mBody)) make(mBody, 'r', { role: 'researcher' }); return; }
+  // 8. Посыльные — ниже всех: хаб шлёт энергию в другой кластер, спавн больше ничем не занят
+  const to = sendTo(num), dst = to && baseRoomOf(to);
+  if (haulerStage && dst && dst.name !== room.name) {
+    const sets = Math.min(CFG.haulerMaxSets, Math.floor(room.energyCapacityAvailable / 100));
+    if (sets >= 1) { const body = haulerBody(sets); if (fits(body)) make(body, 'x', { role: 'messenger', to: to, dest: dst.name }); }
+  }
 }
+
+// ---------- Посыльные: энергия из одного кластера в другой ----------
+// Куда шлёт энергию хаб (номер хаба) — задаёт игрок в меню хаба на карте; один хаб шлёт только в один
+function sendTo(num) { const v = plansOk() && CFG.sends && CFG.sends[num]; return v && v !== num ? v : 0; }
+function becomeHauler(c, home) {
+  const m = c.memory;
+  m.role = 'hauler'; m.home = home;
+  delete m.to; delete m.dest; delete m.cid; delete m.full; m.take = null;
+}
+// Контейнер хаба ближе всех к выходу, через который лежит путь к цели (контейнер у контроллера не трогаем)
+function sendContainer(room, dest) {
+  const mem = Memory.rooms[room.name] || (Memory.rooms[room.name] = {});
+  const k = mem.sendC;
+  if (k && k.dest === dest && Game.time - k.t < 500 && Game.getObjectById(k.id)) return Game.getObjectById(k.id);
+  const cc = roomContainers(room), list = cc.all.filter(x => x !== cc.ctl);
+  const dir = Game.map.findExit(room.name, dest);
+  const exits = dir > 0 ? room.find(dir) : [];
+  if (!list.length || !exits.length) return null;
+  let best = null, bd = Infinity;
+  for (const x of list) { const e = x.pos.findClosestByRange(exits), d = e ? x.pos.getRangeTo(e) : Infinity; if (d < bd) { bd = d; best = x; } }
+  mem.sendC = { dest: dest, id: best.id, t: Game.time };
+  return best;
+}
+function runMessenger(c, res) {
+  const m = c.memory, home = Game.rooms[m.home], dst = baseRoomOf(m.to);
+  if (!dst) { becomeHauler(c, m.home); return; } // цели больше нет — остаётся носильщиком дома
+  m.dest = dst.name;
+  if (c.room.name === dst.name) { becomeHauler(c, dst.name); say(c, 'haul'); return; } // приехал — теперь носильщик там
+  if (!m.full && c.store.getFreeCapacity() === 0) { m.full = true; m.take = null; }
+  if (m.full) {
+    const t = dst.find(FIND_MY_SPAWNS)[0] || dst.controller;
+    c.moveTo(t, { reusePath: 50, range: 3 }); say(c, 'travel'); return;
+  }
+  // Ещё не нагружен: отправку отменили или перевели — меняемся вместе с ней
+  const num = home && hubNumOf(home.name), now = num ? sendTo(num) : 0;
+  if (!now) { becomeHauler(c, m.home); return; }
+  if (now !== m.to) { m.to = now; m.take = null; return; }
+  if (!home || c.room.name !== home.name) { c.moveTo(new RoomPosition(25, 25, m.home), { reusePath: 50, range: 20 }); say(c, 'home'); return; }
+  const t = sendContainer(home, dst.name);
+  if (!t) { say(c, 'idle'); return; }
+  const a = c.store.getFreeCapacity();
+  if (!m.take || m.take.id !== t.id) { m.take = { id: t.id, a: a }; res.take[t.id] = (res.take[t.id] || 0) + a; }
+  if (!c.pos.isNearTo(t)) { c.moveTo(t, { reusePath: 20 }); say(c, 'take'); return; }
+  if (t.store[RESOURCE_ENERGY] < a) { say(c, 'wait'); return; } // ждём полный груз
+  if (c.withdraw(t, RESOURCE_ENERGY) === OK) { m.full = true; m.take = null; }
+  say(c, 'take');
+}
+function hubNumOf(rn) { for (const n in Game.spawns) if (Game.spawns[n].room.name === rn) return Game.spawns[n].memory.num; return 0; }
 
 // Сколько крипов — задаёт игрок на сайте (кнопка ⚙ в «Сводке»); не задал — число по умолчанию из настроек
 function ownCount(key, k) { const o = plansOk() && CFG[key]; return o && o[k] !== undefined ? o[k] : undefined; }
