@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "105",
+ "major": "106",
  "fields": [
   {
    "g": "Рабочие",
@@ -42,7 +42,7 @@
    "g": "Рабочие",
    "id": "repairPercent",
    "l": "Чинить постройки при прочности ниже, %",
-   "h": "Рабочий чинит до полной прочности (стены и рампарты — до потолка из группы «Стены и рампарты»).",
+   "h": "Рабочий тратит на постройку всю энергию, что принёс (дорога и прочее — максимум до полной), и с новой ходкой к ней не возвращается, пока она снова не упадёт ниже порога. Стены и рампарты — по своему правилу из группы «Стены и рампарты». Башни: начинают ниже порога, чинят до полной.",
    "d": 50,
    "min": 1,
    "max": 100
@@ -184,8 +184,8 @@
   {
    "g": "Стены и рампарты",
    "id": "wallHits",
-   "l": "Чинить стены и рампарты до прочности",
-   "h": "Один потолок для стен и рампартов. Строятся они с прочностью 1; чинят рабочие и башни по общему правилу: начинают ниже порога ремонта рабочих (в % от этого потолка) и чинят до него. У рампарта игра ограничивает прочность уровнем контроллера (300 000 на 2-м, 1 000 000 на 3-м …), тогда чинят до игрового потолка. 0 — не чинить совсем.",
+   "l": "Чинить стены и рампарты, когда прочность ниже",
+   "h": "Один порог для стен и рампартов. Рабочий берётся за стену или рампарт ниже этой прочности и тратит на него всю принесённую энергию, даже если выйдет выше порога — получится запас. Башни: начинают ниже порога ремонта рабочих (в % от этого числа) и чинят только до него. У рампарта игра ограничивает прочность уровнем контроллера (300 000 на 2-м, 1 000 000 на 3-м …). 0 — не чинить совсем.",
    "d": 50000,
    "min": 0,
    "max": 300000000
@@ -936,7 +936,7 @@ function hubHasJob(room, num) {
   }
   if (rooms.some(r => r.find(FIND_MY_CONSTRUCTION_SITES).length || (r !== room && dismantleTarget(r)))) return true;
   return rooms.some(r => r.find(FIND_STRUCTURES, { filter: s =>
-    s.hits < repMax(s) * CFG.repairPercent / 100 &&
+    needsRepair(s) &&
     (s.my || s.structureType === STRUCTURE_ROAD || ((s.structureType === STRUCTURE_CONTAINER || s.structureType === STRUCTURE_WALL) && r === room)) && roadUsed(s) }).length > 0);
 }
 function pioneersFor(T) { const v = ownCount('pioneersAt', T); return v === undefined ? CFG.pioneersDef : v; }
@@ -1330,13 +1330,20 @@ function roadUsed(s) {
   return !!e && heatLeft(e) >= CFG.roadKeep;
 }
 
-// До какой прочности чинить: стены и рампарты — до потолка из настроек (не выше игрового), остальное — до полной
+// До какой прочности чинят башни: стены и рампарты — до порога из настроек (не выше игрового), остальное — до полной
 function repMax(s) {
   return s.structureType === STRUCTURE_WALL || s.structureType === STRUCTURE_RAMPART ? Math.min(s.hitsMax || 0, CFG.wallHits || 0) : s.hitsMax;
 }
+// Рабочим пора браться за ремонт: стены и рампарты — ниже порога wallHits, остальное — ниже repairPercent% от полной
+const isWall = s => s.structureType === STRUCTURE_WALL || s.structureType === STRUCTURE_RAMPART;
+function needsRepair(s) {
+  return isWall(s) ? s.hits < Math.min(s.hitsMax || 0, CFG.wallHits || 0) : s.hits < s.hitsMax * CFG.repairPercent / 100;
+}
+// Взялся — тратит всю принесённую энергию: стены и рампарты можно перечинить выше порога (до игрового потолка), остальное — до полной.
+// С новой ходкой цель выбирается заново по needsRepair.
 function stillValid(task, t) {
   if (task === 'fill') return t.store.getFreeCapacity(RESOURCE_ENERGY) > 0;
-  if (task === 'repair') return t.hits < repMax(t) && roadUsed(t);
+  if (task === 'repair') return t.hits < t.hitsMax && (!isWall(t) || CFG.wallHits > 0) && roadUsed(t);
   return true;
 }
 
@@ -1349,7 +1356,7 @@ function pickTask(c, canFill, res) {
   const site = c.pos.findClosestByRange(FIND_MY_CONSTRUCTION_SITES);
   if (site) return { task: 'build', t: site };
   const dmg = c.pos.findClosestByRange(FIND_STRUCTURES, { filter: s =>
-    s.hits < repMax(s) * CFG.repairPercent / 100 &&
+    needsRepair(s) &&
     (s.my || s.structureType === STRUCTURE_ROAD || s.structureType === STRUCTURE_CONTAINER || s.structureType === STRUCTURE_WALL) && roadUsed(s) });
   if (dmg) return { task: 'repair', t: dmg };
   if (room.controller && room.controller.my) return { task: 'upgrade', t: room.controller };
@@ -1387,7 +1394,7 @@ function runTowers(room) {
     if (foe) { t.attack(foe); continue; }
     const h = near(t, hurt, CFG.towerFight);
     if (h) { t.heal(h); continue; }
-    // Ремонт — как у рабочих: начинаем ниже {repairPercent}%, чиним до полной; только в пределах towerRepair клеток
+    // Ремонт: начинаем ниже {repairPercent}%, чиним до полной (стены — до wallHits); только в пределах towerRepair клеток
     let s = tw[t.id] && Game.getObjectById(tw[t.id]);
     if (!s || s.hits >= repMax(s) || t.pos.getRangeTo(s) > CFG.towerRepair || !roadUsed(s)) {
       if (!dmg) dmg = room.find(FIND_STRUCTURES, { filter: x => x.hits < repMax(x) * CFG.repairPercent / 100 &&
