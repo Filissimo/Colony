@@ -470,7 +470,7 @@ const saveSend = () => store.set('colony.sends', SEND);
 let GBB = store.get('colony.guardsByBase', {}), GA = store.get('colony.guardAt', {});
 // Постройки с карты: { комната: [{ t: 'storage', x, y }] }
 let BLD = store.get('colony.builds', {});
-const BUILD_KINDS = { storage: { name: 'Хранилище', lvl: 4, one: true }, container: { name: 'Контейнер', lvl: 0, note: 'до 5 в комнате вместе с автоматическими' } };
+const BUILD_KINDS = { storage: { name: 'Хранилище', lvl: 4, one: true }, container: { name: 'Контейнер', lvl: 0, note: 'до 5 в комнате вместе с автоматическими' }, tunnel: { name: 'Туннель', lvl: 0, note: 'только на клетке стены · 45 000 энергии' } };
 const saveBld = () => store.set('colony.builds', BLD);
 // Сколько крипов задаёт игрок: w — рабочие (компл.) и h — носильщики (компл.) по хабам, c — курьеры и l — дальнобойщики (компл.) по узлам, p — строители по новым хабам
 let CREW = Object.assign({ w: {}, h: {}, c: {}, l: {}, p: {} }, store.get('colony.crew', {}));
@@ -613,8 +613,7 @@ $('heatReset').addEventListener('click', async () => {
 // ---------- Защита от дурака: что именно уйдёт в игру ----------
 const DMODES = { 0: 'не трогать', 1: 'воровство', 2: 'резерв и контейнеры' };
 const showVal = (f, v) => v === undefined ? '—' : f && f.b ? (v ? 'вкл' : 'выкл') : String(v).replace('.', ',');
-const remText = p => !p || !p.mode ? 'не трогать' : 'узел, хаб ' + p.base + (p.okDev ? ', развивать несмотря на врагов' : p.okCour ? ', курьеры несмотря на врагов' : '') +
-  (p.tun && Object.keys(p.tun).some(k => p.tun[k]) ? ', туннели у источников ' + Object.keys(p.tun).filter(k => p.tun[k]).join('; ') : '');
+const remText = p => !p || !p.mode ? 'не трогать' : 'узел, хаб ' + p.base + (p.okDev ? ', развивать несмотря на врагов' : p.okCour ? ', курьеры несмотря на врагов' : '') ;
 function gameState() {
   if (stat && stat.cfg) return { cfg: stat.cfg, ver: stat.ver || '', from: 'game' };
   const r = store.get('colony.rev', null);
@@ -788,6 +787,8 @@ const api = path => {
 let live = null, stat = null, lastErr = '', me = '';
 const terrain = {}; // комната -> canvas 50x50
 const exits = {}; // комната -> клетки выходов [[x, y]]
+const terrainRaw = {}; // комната -> строка рельефа (2500 цифр)
+function isWall(rn, x, y) { const t = terrainRaw[rn]; return !!t && (+t[y * 50 + x] & 1) === 1; }
 const loadingTerrain = {};
 
 async function poll() {
@@ -901,6 +902,7 @@ async function loadTerrain(rn) {
   }
   loadingTerrain[rn] = false;
   if (!t) { terrain[rn] = 'none'; return fetched; }
+  terrainRaw[rn] = t;
   const c = document.createElement('canvas'); c.width = c.height = 50;
   const g = c.getContext('2d'), img = g.createImageData(50, 50);
   const col = h => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
@@ -1311,7 +1313,7 @@ function paint() {
     const p = roomXY(rn); if (!p) continue;
     const g = gameState(), sentL = (g && (g.cfg.razes || {})[rn]) || [];
     for (const q of RAZE[rn]) {
-      if (razeRes(q) === 0) continue;
+      if (razeRes(q) === 0 || noRepQ(q)) continue;
       const cx = (p[0] * 50 + q.x + .5 - view.x) * s, cy = (p[1] * 50 + q.y + .5 - view.y) * s, d = s * .4;
       ctx.lineWidth = Math.max(1.5, s * .12); ctx.strokeStyle = LOOK.enemy;
       if (!sentL.some(o => o.n === q.n)) ctx.setLineDash([Math.max(2, s * .12), Math.max(2, s * .1)]);
@@ -1456,22 +1458,7 @@ function openRoomMenu(l, e) {
     const btn = [];
     if (k === 'red' && c) btn.push('<button class="go" id="rmCour">Разрешить курьеров</button>');
     if (k === 'orange' && c) btn.push('<button class="go" id="rmDev">Развивать дальше</button>');
-    // Туннели: по источникам с контейнером
-    let tun = '';
-    for (const t of (c && c.tun) || []) {
-      if (!t[3]) continue;
-      const key = t[0] + ',' + t[1], ok = !!(p.tun && p.tun[key]);
-      const state = t[4] === 2 ? (ok ? 'туннель есть' : 'туннель не чинится') : t[4] === 1 ? (ok ? 'туннель строится' : 'стройка туннеля на паузе') : '';
-      let b = '';
-      if (ok && t[4]) b = '<button data-tun="' + key + '" data-v="0">' + (t[4] === 1 ? 'Остановить стройку' : 'Убрать туннель') + '</button>';
-      else if (!ok && t[4] === 2) b = '<button data-tun="' + key + '" data-v="1">Снова чинить</button>';
-      else if (!ok && t[4] === 1) b = '<button data-tun="' + key + '" data-v="1">Продолжить стройку</button>';
-      else if (!ok && t[5]) b = '<button data-tun="' + key + '" data-v="1">Построить туннель (45 000)</button>';
-      else if (ok) b = '<span class="status">ждёт стройки</span>';
-      if (state || b) tun += '<div class="rmT">Источник ' + key + ': мест ' + t[2] + (state ? ', ' + state : '') + ' ' + b + '</div>';
-    }
-    info += tun;
-    btn.push('<button id="nbGo">Основать хаб</button>', '<button id="rmDrop">Забросить узел</button>', '<button id="rmClose">Закрыть</button>');
+    btn.push('<button id="rmTun">Построить туннель</button>', '<button id="rmRaze">Снести</button>', '<button id="nbGo">Основать хаб</button>', '<button id="rmDrop">Забросить узел</button>', '<button id="rmClose">Закрыть</button>');
     info += guardHere(rn, p.base);
     // Перевести колонию к другой базе
     const move = bases.length > 1 ? '<label class="rmL">Хаб узла</label><div class="bar" style="flex-wrap:wrap"><select id="rmBase">' +
@@ -1486,10 +1473,8 @@ function openRoomMenu(l, e) {
     if ($('rmCour')) $('rmCour').addEventListener('click', () => { p.okCour = c.redT; applyRem(rn); });
     if ($('rmDev')) $('rmDev').addEventListener('click', () => { p.okDev = c.redT; applyRem(rn); });
     $('rmDrop').addEventListener('click', () => { delete REM[rn]; applyRem(rn); });
-    menu.querySelectorAll('button[data-tun]').forEach(bt => bt.addEventListener('click', () => {
-      p.tun = Object.assign({}, p.tun || {}); if (+bt.dataset.v) p.tun[bt.dataset.tun] = 1; else delete p.tun[bt.dataset.tun];
-      applyRem(rn);
-    }));
+    $('rmTun').addEventListener('click', () => startBuildPick(rn, 'tunnel', -1));
+    $('rmRaze').addEventListener('click', () => { pick = { rn, raze: true }; menu.style.display = 'none'; $('mapSt').textContent = 'Нажми дорогу или туннель в ' + rn + ', который больше не чинить (нажатие вне комнаты — отмена)'; draw(); });
   }
   $('rmClose').addEventListener('click', () => { menu.style.display = 'none'; });
   menu.style.display = 'block';
@@ -1617,8 +1602,12 @@ menu.addEventListener('click', e => { const bt = e.target.closest('.toStats'); i
 // ---------- Постройки с карты ----------
 // Отправлена ли постройка: такая же есть в настройках, которые сейчас в игре
 function bldSent(rn, q) { const g = gameState(); return !!(g && ((g.cfg.builds || {})[rn] || []).some(o => o.t === q.t && o.x === q.x && o.y === q.y)); }
-function bldGame(rn, q) { const b = ((live && live.stats && live.stats.bases) || []).find(x => x.room === rn); return b && (b.bld || []).find(o => o.t === q.t && o.x === q.x && o.y === q.y); }
-const BLD_ST = { queue: 'место занято, ждёт очереди: сначала экстеншены и другие стройки', wait: 'место занято, ждёт уровня контроллера', site: 'стройка идёт', done: 'построено', clear: 'убирают дорогу с клетки', err: 'поставить нельзя', limit: 'в комнате уже предел таких построек — ждёт, пока освободится место' };
+function bldGame(rn, q) {
+  let l = null;
+  for (const b of (live && live.stats && live.stats.bases) || []) { if (b.room === rn) l = b.bld; for (const c of b.colonies || []) if (c.room === rn) l = c.bld; }
+  return (l || []).find(o => o.t === q.t && o.x === q.x && o.y === q.y);
+}
+const BLD_ST = { queue: 'место занято, ждёт очереди: сначала экстеншены и другие стройки', wait: 'место занято, ждёт уровня контроллера', site: 'стройка идёт', done: 'построено', clear: 'убирают дорогу с клетки', err: 'поставить нельзя', limit: 'в комнате уже предел таких построек — ждёт, пока освободится место', nowall: 'клетка не стена — туннель строится только на стене, переставь' };
 function buildMenu(rn) {
   const have = BLD[rn] || [], b = ((live && live.stats && live.stats.bases) || []).find(x => x.room === rn) || {};
   const rows = Object.keys(BUILD_KINDS).map(t => {
@@ -1632,7 +1621,7 @@ function buildMenu(rn) {
 }
 function startBuildPick(rn, t, i) {
   pick = { rn, build: { t, i } }; menu.style.display = 'none';
-  $('mapSt').textContent = 'Нажми клетку для: ' + BUILD_KINDS[t].name + ' в ' + rn + ' (нажатие вне комнаты — отмена)'; draw();
+  $('mapSt').textContent = 'Нажми клетку для: ' + BUILD_KINDS[t].name + (t === 'tunnel' ? ' (клетка стены)' : '') + ' в ' + rn + ' (нажатие вне комнаты — отмена)'; draw();
 }
 function bldAtTap(e) {
   const r = cv.getBoundingClientRect();
@@ -1662,13 +1651,18 @@ function openBldMenu(h, e) {
 // Результат приказа из игры: undefined — ещё не выполнен, 0 — снесено (или уже не было), иначе код ошибки игры
 function razeRes(q) { const r = live && live.razed; return r && r[q.n] !== undefined ? r[q.n] : undefined; }
 function razeDone(q) { return razeRes(q) !== undefined; }
-const razeName = q => (q.cs ? 'стройплощадка: ' : '') + (TYPES[q.t] || q.t) + ' ' + q.x + ',' + q.y;
+// Дорога и туннель по «Снести» не сносятся, а перестают чиниться
+const noRepQ = q => q.t === 'road' && !q.cs;
+const roadName = (rn, x, y) => isWall(rn, x, y) ? 'Туннель' : 'Дорога';
+const razeName = (q, rn) => (q.cs ? 'стройплощадка: ' : '') + (q.t === 'road' && rn ? roadName(rn, q.x, q.y) : TYPES[q.t] || q.t) + ' ' + q.x + ',' + q.y;
+function noRepAt(rn, x, y) { return (RAZE[rn] || []).find(q => noRepQ(q) && q.x === x && q.y === y) || null; }
 const RAZE_ERR = { '-1': 'комната не твоя — игра даёт сносить только в своих комнатах', '-4': 'в комнате враги' };
 // Что есть на клетке: постройки (кроме контроллера) и стройплощадки
 function razeTargets(rn, x, y) {
   const out = [], sl = (stat && stat.rooms && stat.rooms[rn]) || [], lr = live && live.rooms && live.rooms[rn];
-  for (const o of sl) if (o[0] === x && o[1] === y && o[2] !== 'mineral' && o[2] !== 'controller') out.push({ t: o[2], x, y });
-  if (lr) for (const cs of lr.cs) if (cs[0] === x && cs[1] === y && cs[5]) out.push({ t: cs[2], x, y, cs: 1 });
+  const hub = ((live && live.stats && live.stats.bases) || []).some(b => b.room === rn);
+  for (const o of sl) if (o[0] === x && o[1] === y && o[2] !== 'mineral' && o[2] !== 'controller' && (hub || o[2] === 'road')) out.push({ t: o[2], x, y });
+  if (lr && hub) for (const cs of lr.cs) if (cs[0] === x && cs[1] === y && cs[5]) out.push({ t: cs[2], x, y, cs: 1 });
   return out;
 }
 function razeAdd(rn, q) {
@@ -1676,13 +1670,13 @@ function razeAdd(rn, q) {
   const l = (RAZE[rn] || []).filter(o => !razeDone(o));
   if (!l.some(o => o.t === q.t && o.x === q.x && o.y === q.y && !!o.cs === !!q.cs)) l.push(Object.assign({ n: Date.now() }, q));
   RAZE[rn] = l; saveRaze(); build(); draw(); menu.style.display = 'none';
-  $('mapSt').textContent = 'Снести: ' + razeName(q) + ' в ' + rn + '. ' + SEND_HINT;
+  $('mapSt').textContent = (noRepQ(q) ? 'Не чинить: ' : 'Снести: ') + razeName(q, rn) + ' в ' + rn + '. ' + SEND_HINT;
 }
 function razeChoose(rn, x, y, e) {
   const list = razeTargets(rn, x, y);
-  if (!list.length) { $('mapSt').textContent = 'На клетке ' + x + ',' + y + ' нечего сносить'; return; }
+  if (!list.length) { $('mapSt').textContent = 'На клетке ' + x + ',' + y + ' нечего сносить' + (((live && live.stats && live.stats.bases) || []).some(b => b.room === rn) ? '' : ' (в узле — только дороги и туннели)'); return; }
   if (list.length === 1) { razeAdd(rn, list[0]); return; }
-  menu.innerHTML = '<b>' + esc(rn) + ' ' + x + ',' + y + '</b><p>Что снести?</p>' + list.map((q, i) => '<div class="bar" style="margin:6px 0"><button data-rz="' + i + '">' + esc(razeName(q)) + '</button></div>').join('') + '<div class="bar"><button id="rmClose">Отмена</button></div>';
+  menu.innerHTML = '<b>' + esc(rn) + ' ' + x + ',' + y + '</b><p>Что снести?</p>' + list.map((q, i) => '<div class="bar" style="margin:6px 0"><button data-rz="' + i + '">' + esc((noRepQ(q) ? 'не чинить: ' : '') + razeName(q, rn)) + '</button></div>').join('') + '<div class="bar"><button id="rmClose">Отмена</button></div>';
   menu.querySelectorAll('button[data-rz]').forEach(b => b.addEventListener('click', () => razeAdd(rn, list[+b.dataset.rz])));
   $('rmClose').addEventListener('click', () => { menu.style.display = 'none'; });
   placeMenu(e);
@@ -1699,7 +1693,8 @@ function openRazeMenu(h, e) {
   menu.innerHTML = '<b>' + esc(h.rn) + '</b>' + h.l.map((q, i) => {
     const res = razeRes(q), sent = sentL.some(o => o.n === q.n);
     const st = res !== undefined ? 'не получилось: ' + (RAZE_ERR[res] || 'код ' + res) : sent ? 'отправлено, ждёт игры' : 'не отправлено в игру';
-    return '<p>Снести ' + esc(razeName(q)) + ' · ' + st + '</p><div class="bar"><button data-un="' + i + '">' + (res !== undefined ? 'Убрать' : 'Не сносить') + '</button></div>';
+    if (noRepQ(q)) return '<p>' + esc(razeName(q, h.rn)) + ' · не чинится' + (sent ? '' : ' (не отправлено в игру)') + '</p><div class="bar"><button data-un="' + i + '">Вернуть ремонт</button></div>';
+    return '<p>Снести ' + esc(razeName(q, h.rn)) + ' · ' + st + '</p><div class="bar"><button data-un="' + i + '">' + (res !== undefined ? 'Убрать' : 'Не сносить') + '</button></div>';
   }).join('') + '<div class="bar"><button id="rmClose">Закрыть</button></div>';
   menu.querySelectorAll('button[data-un]').forEach(b => b.addEventListener('click', () => {
     const q = h.l[+b.dataset.un], l = (RAZE[h.rn] || []).filter(o => o !== q && !razeDone(o));
@@ -1737,6 +1732,7 @@ async function pickTap(e) {
   }
   if (p.build) {
     if (roomName(rx, ry) !== p.rn || x < 1 || y < 1 || x > 48 || y > 48) { showAge(); draw(); return; }
+    if (p.build.t === 'tunnel' && terrainRaw[p.rn] && !isWall(p.rn, x, y)) { $('mapSt').textContent = 'Туннель — только на клетке стены. Выбери ещё раз: «Построить» → «Туннель»'; draw(); return; }
     const l = BLD[p.rn] = BLD[p.rn] || [], q = { t: p.build.t, x, y };
     if (l.some((o, j) => j !== p.build.i && o.x === x && o.y === y)) { $('mapSt').textContent = 'Эта клетка уже занята другой постройкой'; draw(); return; }
     if (p.build.i >= 0 && l[p.build.i]) l[p.build.i] = q; else l.push(q);
@@ -1810,7 +1806,9 @@ function showTip(e, pinned) {
     else if (o[2] === 'constructedWall') add([[[o[3] ? 'Стена границы зоны' : 'Стена', 'b']]].concat(o[3] ? [[['Неразрушимая, исчезнет, когда зона откроется', 'em']]] : []));
   }
   for (const o of sl) if (o[0] === x && o[1] === y) {
-    const rows = [[[(o[5] === 2 ? 'Чужое: ' : '') + (TYPES[o[2]] || o[2]), 'b']]];
+    const rows = [[[(o[5] === 2 ? 'Чужое: ' : '') + (o[2] === 'road' ? roadName(rn, x, y) : TYPES[o[2]] || o[2]), 'b']]];
+    if (o[2] === 'road') { const q = noRepAt(rn, x, y), sent = q && ((gameState() || { cfg: {} }).cfg.razes || {})[rn];
+      rows.push([['Ремонт: ', 'em'], [q ? 'не чинится — снят с ремонта' + (sent && sent.some(z => z.n === q.n) ? '' : ' (не отправлено в игру)') : isWall(rn, x, y) ? 'чинится всегда' : 'чинится, пока по ней ходят']]); }
     if (o[2] === 'mineral') rows.push([['Запас: ', 'em'], [o[3] + ' ' + (o[6] || '')]]);
     else if (o[4]) rows.push([['Прочность: ', 'em'], [o[3] + ' / ' + o[4]]]);
     else if (o[2] === 'constructedWall') rows.push([['Неразрушимая стена границы зоны', 'em']]);
