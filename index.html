@@ -1632,8 +1632,19 @@ function buildMenu(rn) {
   $('rmClose').addEventListener('click', () => { menu.style.display = 'none'; });
 }
 function startBuildPick(rn, t, i) {
-  pick = { rn, build: { t, i } }; menu.style.display = 'none';
+  pick = { rn, build: { t, i, n: 0 } }; menu.style.display = 'none';
+  if (i < 0 && MULTI_BLD[t]) { multiHint(pick); draw(); return; }
   $('mapSt').textContent = 'Нажми клетку для: ' + BUILD_KINDS[t].name + (t === 'tunnel' ? ' (клетка стены)' : '') + ' в ' + rn + ' (нажатие вне комнаты — отмена)'; draw();
+}
+// Стены и рампарты ставим пачкой: режим держится, пока не нажмёшь «Готово» или вне комнаты
+const MULTI_BLD = { wall: 1, rampart: 1 };
+function multiHint(p) {
+  const st = $('mapSt');
+  st.innerHTML = '';
+  st.append(BUILD_KINDS[p.build.t].name + ': нажимай клетки в ' + p.rn + ' (повторное нажатие — убрать) · поставлено ' + p.build.n + ' ');
+  const bt = document.createElement('button'); bt.textContent = 'Готово'; bt.style.cssText = 'min-height:32px;padding:0 12px;margin-left:6px';
+  bt.addEventListener('click', ev => { ev.stopPropagation(); pick = null; $('mapSt').textContent = BUILD_KINDS[p.build.t].name + ': поставлено ' + p.build.n + '. ' + SEND_HINT; draw(); });
+  st.append(bt);
 }
 function bldAtTap(e) {
   const r = cv.getBoundingClientRect();
@@ -1747,6 +1758,18 @@ async function pickTap(e) {
     if (roomName(rx, ry) !== p.rn || x < 1 || y < 1 || x > 48 || y > 48) { showAge(); draw(); return; }
     if (p.build.t === 'tunnel' && terrainRaw[p.rn] && !isWall(p.rn, x, y)) { $('mapSt').textContent = 'Туннель — только на клетке стены. Выбери ещё раз: «Построить» → «Туннель»'; draw(); return; }
     const l = BLD[p.rn] = BLD[p.rn] || [], q = { t: p.build.t, x, y };
+    if (p.build.i < 0 && MULTI_BLD[q.t]) {
+      pick = p; // режим продолжается
+      const j = l.findIndex(o => o.t === q.t && o.x === x && o.y === y);
+      if (j >= 0) {
+        if (bldSent(p.rn, l[j])) { multiHint(p); $('mapSt').prepend('Эта уже отправлена в игру — убрать можно через «Снести». '); draw(); return; }
+        l.splice(j, 1); p.build.n = Math.max(0, p.build.n - 1);
+      } else if (l.some(o => o.x === x && o.y === y && (o.t === 'rampart') === (q.t === 'rampart'))) { multiHint(p); $('mapSt').prepend('Клетка занята. '); draw(); return; }
+      else { l.push(q); p.build.n++; }
+      if (!l.length) delete BLD[p.rn];
+      saveBld(); build(); draw(); multiHint(p);
+      return;
+    }
     if (l.some((o, j) => j !== p.build.i && o.x === x && o.y === y && (o.t === 'rampart') === (q.t === 'rampart'))) { $('mapSt').textContent = 'Эта клетка уже занята другой постройкой'; draw(); return; }
     if (p.build.i >= 0 && l[p.build.i]) l[p.build.i] = q; else l.push(q);
     saveBld(); build(); draw();
