@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "93",
+ "major": "94",
  "fields": [
   {
    "g": "Рабочие",
@@ -407,7 +407,7 @@
   },
   {
    "t": "Посыльные",
-   "h": "<ul><li>В меню хаба на карте — <b>«Отправка энергии»</b>: выбираешь хаб, куда слать. Хаб шлёт только в один хаб; принимать хаб может от скольких угодно.</li><li><b>Посыльный</b> — тело носильщика с наибольшим числом комплектов ({haulerMaxSets}, сколько позволяет вместимость хаба). Строится последним в очереди спавна, всегда, когда спавну больше некого строить, и только когда в хабе есть носильщики (2 контейнера).</li><li>Наполняется из контейнера хаба, который ближе всех к выходу в сторону цели (кроме контейнера у контроллера). Бронирует себе полный груз — носильщики оттуда не берут — и ждёт, пока там накопится на полный груз.</li><li>Полный — едет в целевой хаб. Приехал — сразу становится носильщиком того хаба (с грузом) и остаётся там до конца жизни. В пути от вооружённых врагов отходит, как курьеры.</li><li>Отправку отменили, пока посыльный не нагрузился, — он становится носильщиком своего хаба. Перевели на другой хаб — повезёт туда. Нагруженный едет, куда ехал. Целевого хаба больше нет — остаётся носильщиком своего.</li></ul>"
+   "h": "<ul><li>В меню хаба на карте — <b>«Отправка энергии»</b>: выбираешь хаб, куда слать. Хаб шлёт только в один хаб; принимать хаб может от скольких угодно.</li><li><b>Посыльный</b> — тело носильщика с наибольшим числом комплектов ({haulerMaxSets}, сколько позволяет вместимость хаба). Строится последним в очереди спавна, всегда, когда спавну больше некого строить, и только когда в хабе есть носильщики (2 контейнера).</li><li>Наполняется из контейнера хаба, который ближе всех к выходу в сторону цели (кроме контейнера у контроллера). Бронирует себе полный груз — носильщики оттуда не берут — и ждёт, пока там накопится на полный груз.</li><li>Полный — едет в целевой хаб. Приехал — сразу становится носильщиком того хаба (с грузом) и остаётся там до конца жизни. В пути от вооружённых врагов отходит, как курьеры.</li><li><b>Лишние носильщики у цели.</b> Если в целевом хабе носильщиков больше нормы на 2 самых больших тела носильщика ({haulerMaxSets} × 2 комплектов) или ещё больше, посыльного не строят. Вместо этого там выбирается самый молодой из самых больших носильщиков: он, как обычно, развозит то, что везёт, а опустев — едет посыльным в хаб-отправитель, набирает там полный груз и возвращается. Уже позванные в лишние не считаются. Отправку отменили или перевели, пока он ещё не уехал, — остаётся носильщиком на месте.</li><li>Отправку отменили, пока посыльный не нагрузился, — он становится носильщиком своего хаба. Перевели на другой хаб — повезёт туда. Нагруженный едет, куда ехал. Целевого хаба больше нет — остаётся носильщиком своего.</li></ul>"
   }
  ]
 }
@@ -589,7 +589,7 @@ module.exports.loop = function () {
     if (outOfHub(c)) continue;
     if (role === 'worker') { if (!(c.memory.remote && (fleeArmed(c) || runRemoteWorker(c))) && !runLoot(c, loot)) runWorker(c, srcLoad, baseInfo(c.memory.home), res, crowd); }
     else if (role === 'miner') { if (c.memory.troom) runRemoteMiner(c, loot, srcLoad); else runMiner(c, loot); }
-    else if (role === 'hauler') { if (!runLoot(c, loot)) runHauler(c, res); }
+    else if (role === 'hauler') { if (!haulerBack(c, res) && !runLoot(c, loot)) runHauler(c, res); }
     else if (role === 'courier') { if (!fleeArmed(c) && !runLoot(c, loot)) runThief(c, loot, srcLoad, baseInfo(c.memory.home), res, crowd); }
     else if (role === 'scout') { if (!fleeArmed(c)) runScout(c, ri); }
     else if (role === 'guard') runGuard(c);
@@ -772,6 +772,8 @@ function runBase(room, spawns, b, ri) {
   // 8. Посыльные — ниже всех: хаб шлёт энергию в другой кластер, спавн больше ничем не занят
   const to = sendTo(num), dst = to && baseRoomOf(to);
   if (haulerStage && dst && dst.name !== room.name) {
+    // В целевом хабе носильщиков больше нормы на 2 самых больших тела — не спавним, а зовём оттуда носильщика
+    if (callBackHauler(num, to, dst)) return;
     const sets = Math.min(CFG.haulerMaxSets, Math.floor(room.energyCapacityAvailable / 100));
     if (sets >= 1) { const body = haulerBody(sets); if (fits(body)) make(body, 'x', { role: 'messenger', to: to, dest: dst.name }); }
   }
@@ -803,7 +805,7 @@ function runMessenger(c, res) {
   const m = c.memory, home = Game.rooms[m.home], dst = baseRoomOf(m.to);
   if (!dst) { becomeHauler(c, m.home); return; } // цели больше нет — остаётся носильщиком дома
   m.dest = dst.name;
-  if (c.room.name === dst.name) { becomeHauler(c, dst.name); say(c, 'haul'); return; } // приехал — теперь носильщик там
+  if (m.full && c.room.name === dst.name) { becomeHauler(c, dst.name); say(c, 'haul'); return; } // приехал с грузом — теперь носильщик там
   if (!m.full && c.store.getFreeCapacity() === 0) { m.full = true; m.take = null; }
   if (m.full) {
     const t = dst.find(FIND_MY_SPAWNS)[0] || dst.controller;
@@ -822,6 +824,34 @@ function runMessenger(c, res) {
   if (t.store[RESOURCE_ENERGY] < a) { say(c, 'wait'); return; } // ждём полный груз
   if (c.withdraw(t, RESOURCE_ENERGY) === OK) { m.full = true; m.take = null; }
   say(c, 'take');
+}
+// Лишние носильщики в целевом хабе: самый молодой из самых больших помечается m.ret = номер хаба-отправителя;
+// опустев, он сам едет туда посыльным. Уже помеченные в лишние не считаются. true — посыльного не спавним.
+function callBackHauler(num, to, dst) {
+  const hs = Object.values(Game.creeps).filter(c => c.memory.role === 'hauler' && c.memory.home === dst.name);
+  const sets = c => c.body.filter(p => p.type === CARRY).length;
+  let have = 0;
+  for (const c of hs) if (!(c.memory.ret && sendTo(c.memory.ret) === to)) have += sets(c);
+  if (have - haulersFor(to) < 2 * CFG.haulerMaxSets) return false;
+  const free = hs.filter(c => !c.spawning && !(c.memory.ret && sendTo(c.memory.ret) === to));
+  if (free.length) {
+    const big = Math.max(...free.map(sets));
+    const pick = free.filter(c => sets(c) === big).sort((a, b) => (b.ticksToLive || 0) - (a.ticksToLive || 0))[0];
+    pick.memory.ret = num;
+  }
+  return true;
+}
+// Помеченный носильщик опустел — становится посыльным своего нового хаба-отправителя и едет туда за энергией
+function haulerBack(c, res) {
+  const m = c.memory;
+  if (!m.ret) return false;
+  const from = baseRoomOf(m.ret), myNum = hubNumOf(m.home);
+  if (!from || !myNum || sendTo(m.ret) !== myNum) { delete m.ret; return false; } // отправку отменили или перевели — остаётся здесь
+  if (c.store[RESOURCE_ENERGY] > 0) return false; // сначала развозит, как обычно
+  m.role = 'messenger'; m.to = myNum; m.dest = m.home; m.home = from.name;
+  delete m.ret; delete m.full; delete m.loot; delete m.from; m.take = null;
+  runMessenger(c, res);
+  return true;
 }
 function hubNumOf(rn) { for (const n in Game.spawns) if (Game.spawns[n].room.name === rn) return Game.spawns[n].memory.num; return 0; }
 
