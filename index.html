@@ -75,7 +75,7 @@
 </section>
 <div id="tip"></div>
 <style>
-  #roomMenu{position:fixed;z-index:25;display:none;width:min(320px,calc(100vw - 16px));background:#101213;border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.6);font-size:15px}
+  #roomMenu{position:fixed;z-index:25;display:none;max-height:calc(100dvh - 16px);overflow-y:auto;width:min(320px,calc(100vw - 16px));background:#101213;border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.6);font-size:15px}
   #roomMenu b{color:var(--energy);font:700 18px "Exo 2",sans-serif}
   #roomMenu p{color:var(--mute);margin:8px 0}
   #roomMenu select{width:100%;min-height:44px;font:16px Rubik;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:0 8px}
@@ -1400,6 +1400,18 @@ function baseGroups() {
 
 // ---------- Меню дальней комнаты ----------
 const menu = $('roomMenu');
+// Меню целиком на экране: если не помещается под местом нажатия — сдвигаем выше. Срабатывает и когда меню меняет размер
+// (подменю «Армия», «Построить», «Отправка энергии»); высоту берём видимую — без панели браузера на телефоне.
+function fitMenu() {
+  if (menu.style.display === 'none') return;
+  const vw = window.visualViewport ? visualViewport.width : innerWidth, vh = window.visualViewport ? visualViewport.height : innerHeight;
+  const x = parseFloat(menu.style.left) || 8, y = parseFloat(menu.style.top) || 8;
+  const nx = Math.max(8, Math.min(vw - menu.offsetWidth - 8, x)), ny = Math.max(8, Math.min(vh - menu.offsetHeight - 8, y));
+  if (nx !== x) menu.style.left = nx + 'px';
+  if (ny !== y) menu.style.top = ny + 'px';
+}
+new ResizeObserver(fitMenu).observe(menu);
+if (window.visualViewport) visualViewport.addEventListener('resize', fitMenu);
 function openRoomMenu(l, e) {
   const rn = l.rn, bases = (live && live.stats && live.stats.bases) || [];
   if (bases.some(b => b.room === rn)) {
@@ -1480,7 +1492,7 @@ function openRoomMenu(l, e) {
   menu.style.display = 'block';
   const r = cv.getBoundingClientRect();
   menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, r.left + l.x)) + 'px';
-  menu.style.top = Math.max(8, Math.min(innerHeight - menu.offsetHeight - 8, r.top + l.y + l.h + 6)) + 'px';
+  menu.style.top = Math.max(8, Math.min(innerHeight - menu.offsetHeight - 8, r.top + l.y + l.h + 6)) + 'px'; fitMenu();
 }
 
 // ---------- Разведка: что видел разведчик и кнопка заказа ----------
@@ -1645,7 +1657,7 @@ function openBldMenu(h, e) {
   menu.style.display = 'block';
   const r = cv.getBoundingClientRect();
   menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, e.clientX - menu.offsetWidth / 2)) + 'px';
-  menu.style.top = Math.max(8, Math.min(innerHeight - menu.offsetHeight - 8, e.clientY + 14)) + 'px';
+  menu.style.top = Math.max(8, Math.min(innerHeight - menu.offsetHeight - 8, e.clientY + 14)) + 'px'; fitMenu();
 }
 // ---------- Снос с карты ----------
 // Результат приказа из игры: undefined — ещё не выполнен, 0 — снесено (или уже не было), иначе код ошибки игры
@@ -1708,7 +1720,7 @@ function openRazeMenu(h, e) {
 function placeMenu(e) {
   menu.style.display = 'block';
   menu.style.left = Math.max(8, Math.min(innerWidth - menu.offsetWidth - 8, e.clientX - menu.offsetWidth / 2)) + 'px';
-  menu.style.top = Math.max(8, Math.min(innerHeight - menu.offsetHeight - 8, e.clientY + 14)) + 'px';
+  menu.style.top = Math.max(8, Math.min(innerHeight - menu.offsetHeight - 8, e.clientY + 14)) + 'px'; fitMenu();
 }
 // Выбор клетки спавна: меню закрывается, следующее нажатие в этой комнате ставит клетку
 let pick = null;
