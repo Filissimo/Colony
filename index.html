@@ -289,7 +289,7 @@
 // ================= ВНЕШНИЙ ВИД КАРТЫ: всё меняется здесь =================
 const LOOK = {
   bg: '#0d0f10', plain: '#222527', swamp: '#2a3520', wall: '#000000', roomLine: '#3b4246', exit: '#3d4245', exitLine: 'rgba(0,0,0,.65)', roomName: '#6b7378',
-  road: '#3a3f42', cwall: '#4a4f52', rampart: 'rgba(90,200,120,.30)',
+  road: '#3a3f42', cwall: '#4a4f52', zwall: '#9aa2a7', rampart: 'rgba(90,200,120,.30)',
   energy: '#ffe56d', dark: '#1a1d1f', mine: '#e8e6df', enemy: '#ff5a4a', site: '#b7beb8',
   spawn: '#ffe56d', extension: '#d8d2b0', container: '#a5845c', storage: '#c9b458', tower: '#9fb4c7', link: '#b98cff',
   other: '#8a9196', mineral: '#e0e0e0', controller: '#3c4246', fog: 'rgba(13,15,16,.35)',
@@ -873,7 +873,7 @@ async function pump() {
   pumping = false;
 }
 async function loadObjects(rn) {
-  const key = 'colony.obj.' + link.shard + '.' + rn;
+  const key = 'colony.obj2.' + link.shard + '.' + rn; // obj2: в списке появились стены
   const c = store.get(key, null);
   if (c && Date.now() - c.at < 6 * 3600 * 1000) { far[rn] = c.list; draw(); return false; }
   try { const d = await api('/objects?room=' + rn); if (d.objects) { far[rn] = d.objects; store.set(key, { at: Date.now(), list: d.objects }); draw(); } } catch (e) {}
@@ -1178,7 +1178,7 @@ function paint() {
       const [cx, cy] = at(o[0], o[1]), st = stores[o[0] * 50 + o[1]], fillK = st && st[3] ? st[2] / st[3] : 0;
       const enemy = o[5] === 2 ? LOOK.enemy : null;
       switch (o[2]) {
-        case 'constructedWall': ctx.fillStyle = LOOK.cwall; ctx.fillRect(cx - s / 2, cy - s / 2, s, s); break;
+        case 'constructedWall': ctx.fillStyle = o[4] ? LOOK.cwall : LOOK.zwall; ctx.fillRect(cx - s / 2, cy - s / 2, s, s); break;
         case 'rampart': ctx.fillStyle = enemy ? 'rgba(255,90,74,.3)' : LOOK.rampart; ctx.fillRect(cx - s / 2, cy - s / 2, s, s); break;
         case 'spawn': circle(cx, cy, s * .55, LOOK.dark, enemy || LOOK.spawn, s * .12); if (fillK) circle(cx, cy, s * .38 * Math.sqrt(fillK), LOOK.energy); break;
         case 'extension': circle(cx, cy, s * .32, LOOK.dark, enemy || LOOK.extension, s * .07); if (fillK) circle(cx, cy, s * .24 * Math.sqrt(fillK), LOOK.energy); break;
@@ -1202,6 +1202,7 @@ function paint() {
         }
         else if (o[2] === 'keeperLair') { ctx.fillStyle = LOOK.enemy; ctx.fillRect(cx - s * .4, cy - s * .4, s * .8, s * .8); }
         else if (o[2] === 'portal') circle(cx, cy, s * .45, LOOK.link);
+        else if (o[2] === 'constructedWall') { ctx.fillStyle = o[3] ? LOOK.zwall : LOOK.cwall; ctx.fillRect(cx - s / 2, cy - s / 2, s, s); }
       }
       roomLabel(rn, ox, oy, s);
       continue;
@@ -1778,11 +1779,13 @@ function showTip(e, pinned) {
     else if (o[2] === 'controller') add([[['Контроллер' + (o[3] ? ', уровень ' + o[3] : ''), 'b']], [['Владелец: ', 'em'], [o[4] || 'никто']]]);
     else if (o[2] === 'keeperLair') add([[['Логово стража', 'b']]]);
     else if (o[2] === 'portal') add([[['Портал', 'b']]]);
+    else if (o[2] === 'constructedWall') add([[[o[3] ? 'Стена границы зоны' : 'Стена', 'b']]].concat(o[3] ? [[['Неразрушимая, исчезнет, когда зона откроется', 'em']]] : []));
   }
   for (const o of sl) if (o[0] === x && o[1] === y) {
     const rows = [[[(o[5] === 2 ? 'Чужое: ' : '') + (TYPES[o[2]] || o[2]), 'b']]];
     if (o[2] === 'mineral') rows.push([['Запас: ', 'em'], [o[3] + ' ' + (o[6] || '')]]);
     else if (o[4]) rows.push([['Прочность: ', 'em'], [o[3] + ' / ' + o[4]]]);
+    else if (o[2] === 'constructedWall') rows.push([['Неразрушимая стена границы зоны', 'em']]);
     const st = lr && lr.st.find(q => q[0] === x && q[1] === y);
     if (st && st[3]) rows.push([['Энергия: ', 'em'], [st[2] + ' / ' + st[3]]]);
     add(rows);

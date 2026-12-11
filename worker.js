@@ -2,7 +2,7 @@
 // Отдаёт сайту на GitHub Pages данные из Screeps:
 //   /map?shard=shard2              — сегменты 1 и 2: крипы, постройки, сводка
 //   /terrain?shard=shard2&room=W1N1 — рельеф комнаты
-//   /objects?shard=shard2&room=W1N1 — источники, минералы и контроллер комнаты без обзора
+//   /objects?shard=shard2&room=W1N1 — источники, минералы, контроллер и стены комнаты без обзора
 //   POST /deploy                    — загрузить код в игру (нужен PASSWORD)
 // Нужно в настройках воркера:
 //   SCREEPS_TOKEN  — секрет, твой токен Screeps
@@ -14,7 +14,7 @@
 const TTL_LIVE = 15 * 1000;       // сегмент 1: сайт спрашивает раз в 20 секунд
 const TTL_STATIC = 5 * 60 * 1000; // сегмент 2: перечитываем и так, когда код сообщит об изменениях
 const TTL_OBJECTS = 60 * 60 * 1000; // источники и контроллеры соседних комнат
-const KEEP = ['source', 'mineral', 'controller', 'keeperLair', 'portal'];
+const KEEP = ['source', 'mineral', 'controller', 'keeperLair', 'portal', 'constructedWall'];
 const cache = {};
 
 export default {
@@ -85,7 +85,7 @@ export default {
           const who = id => (id && users[id] ? users[id].username : '');
           return (a.objects || []).filter(o => KEEP.includes(o.type)).map(o => [
             o.x, o.y, o.type,
-            o.type === 'mineral' ? o.mineralType : o.type === 'controller' ? (o.level || 0) : 0,
+            o.type === 'mineral' ? o.mineralType : o.type === 'controller' ? (o.level || 0) : o.type === 'constructedWall' ? (o.hits ? 0 : 1) : 0, // стена: 1 — неразрушимая (граница зоны)
             o.type === 'controller' ? (who(o.user) || (o.reservation ? who(o.reservation.user) + ' (резерв)' : '')) : ''
           ]);
         });
