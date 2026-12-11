@@ -1,6 +1,6 @@
 /*@COLONY
 {
- "major": "98",
+ "major": "99",
  "fields": [
   {
    "g": "Рабочие",
@@ -144,6 +144,33 @@
    "d": 5,
    "min": 1,
    "max": 25
+  },
+  {
+   "g": "Башни",
+   "id": "towerFight",
+   "l": "Атакует и лечит в пределах, клеток",
+   "h": "Башня бьёт ближайшего врага, а если врагов нет — лечит ближайшего своего раненого. Сила падает с расстоянием: до 5 клеток полная, с 20 и дальше — четверть; энергия на действие всегда 10.",
+   "d": 10,
+   "min": 1,
+   "max": 50
+  },
+  {
+   "g": "Башни",
+   "id": "towerRepair",
+   "l": "Чинит в пределах, клеток",
+   "h": "Ремонт — как у рабочих: начинает, когда прочность ниже порога рабочих, и чинит до полной. Стены и рампарты не трогает.",
+   "d": 5,
+   "min": 0,
+   "max": 50
+  },
+  {
+   "g": "Башни",
+   "id": "towerFill",
+   "l": "Носильщики везут в башню, когда в ней меньше",
+   "h": "Башня вмещает 1000. Носильщик везёт в неё после спавна и экстеншенов, но раньше контейнеров.",
+   "d": 800,
+   "min": 10,
+   "max": 1000
   },
   {
    "g": "Хранилище",
@@ -412,6 +439,10 @@
   {
    "t": "Посыльные",
    "h": "<ul><li>В меню хаба на карте — <b>«Отправка энергии»</b>: выбираешь хаб, куда слать. Хаб шлёт только в один хаб; принимать хаб может от скольких угодно.</li><li><b>Посыльный</b> — тело носильщика с наибольшим числом комплектов ({haulerMaxSets}, сколько позволяет вместимость хаба). Строится последним в очереди спавна, всегда, когда спавну больше некого строить, и только когда в хабе есть носильщики (2 контейнера).</li><li>Наполняется из контейнера хаба, который ближе всех к выходу в сторону цели (кроме контейнера у контроллера). Бронирует себе полный груз — носильщики оттуда не берут — и ждёт, пока там накопится на полный груз.</li><li>Полный — едет в целевой хаб. Приехал — сразу становится носильщиком того хаба (с грузом) и остаётся там до конца жизни. В пути от вооружённых врагов отходит, как курьеры.</li><li><b>Лишние носильщики у цели.</b> Если в целевом хабе носильщиков больше нормы на 2 самых больших тела носильщика ({haulerMaxSets} × 2 комплектов) или ещё больше, посыльного не строят. Вместо этого там выбирается самый молодой из самых больших носильщиков: он, как обычно, развозит то, что везёт, а опустев — едет посыльным в хаб-отправитель, набирает там полный груз и возвращается. Уже позванные в лишние не считаются. Отправку отменили или перевели, пока он ещё не уехал, — остаётся носильщиком на месте.</li><li>Отправку отменили, пока посыльный не нагрузился, — он становится носильщиком своего хаба. Перевели на другой хаб — повезёт туда. Нагруженный едет, куда ехал. Целевого хаба больше нет — остаётся носильщиком своего.</li></ul>"
+  },
+  {
+   "t": "Башни",
+   "h": "<ul><li><b>Строит игрок:</b> в меню хаба «Построить» → «Башня», потом клетка. Игра даёт башен: 1 с 3 уровня контроллера, 2 с 5-го, 3 с 7-го, 6 на 8-м. Место можно занять раньше — стройка начнётся, когда уровень позволит, в общей очереди больших построек.</li><li><b>Что делает</b> каждый тик, по порядку: бьёт ближайшего врага в пределах {towerFight} клеток; если врагов нет — лечит ближайшего своего раненого в пределах {towerFight}; если и таких нет — чинит в пределах {towerRepair} клеток по правилу рабочих: начинает ниже {repairPercent}% и чинит до полной, стены и рампарты не трогает, дороги — только те, что чинили бы рабочие.</li><li>Любое действие стоит 10 энергии. Сила зависит от расстояния: до 5 клеток полная (атака 600, лечение 400, ремонт 800), дальше падает, с 20 клеток — четверть.</li><li><b>Наполнение:</b> носильщик везёт в башню, где меньше {towerFill}, — после спавна и экстеншенов, но раньше контейнеров и хранилища. Опустели спавн или экстеншены — разворачивается к ним.</li></ul>"
   }
  ]
 }
@@ -558,6 +589,7 @@ module.exports.loop = function () {
   updateRecon();
   if (Game.time % 10 === 0) assignRemoteWorkers();
   for (const roomName in bases) runBase(Game.rooms[roomName], bases[roomName], baseInfo(roomName), ri);
+  for (const roomName in bases) runTowers(Game.rooms[roomName]);
   trackSpawnBusy();
   trackThreats();
   pixelStep();
@@ -1293,6 +1325,38 @@ function dropGive(res, m) {
   m.give = null; m.chain = null;
 }
 // Цепочка ближайших спавна и экстеншенов, пока хватает энергии; сразу бронируем
+function towerToFill(c, home, res) {
+  if (c.room.name !== home.name) return null;
+  const list = home.find(FIND_MY_STRUCTURES, { filter: s => s.structureType === STRUCTURE_TOWER &&
+    s.store[RESOURCE_ENERGY] + (res.give[s.id] || 0) < CFG.towerFill && s.store.getFreeCapacity(RESOURCE_ENERGY) - (res.give[s.id] || 0) > 0 });
+  return list.length ? c.pos.findClosestByRange(list) : null;
+}
+
+// ---------- Башни: атака → лечение → ремонт; каждое действие 10 энергии ----------
+function runTowers(room) {
+  const towers = room.find(FIND_MY_STRUCTURES, { filter: s => s.structureType === STRUCTURE_TOWER && s.store[RESOURCE_ENERGY] >= TOWER_ENERGY_COST });
+  if (!towers.length) return;
+  const foes = room.find(FIND_HOSTILE_CREEPS), hurt = room.find(FIND_MY_CREEPS, { filter: c => c.hits < c.hitsMax });
+  const mem = Memory.rooms[room.name] || (Memory.rooms[room.name] = {}), tw = mem.twr || (mem.twr = {});
+  const near = (t, list, r) => { let b = null, bd = Infinity; for (const o of list) { const d = t.pos.getRangeTo(o); if (d <= r && d < bd) { b = o; bd = d; } } return b; };
+  let dmg = null; // что чинить — ищем, только если дошло до ремонта
+  for (const t of towers) {
+    const foe = near(t, foes, CFG.towerFight);
+    if (foe) { t.attack(foe); continue; }
+    const h = near(t, hurt, CFG.towerFight);
+    if (h) { t.heal(h); continue; }
+    // Ремонт — как у рабочих: начинаем ниже {repairPercent}%, чиним до полной; только в пределах towerRepair клеток
+    let s = tw[t.id] && Game.getObjectById(tw[t.id]);
+    if (!s || s.hits >= s.hitsMax || t.pos.getRangeTo(s) > CFG.towerRepair || !roadUsed(s)) {
+      if (!dmg) dmg = room.find(FIND_STRUCTURES, { filter: x => x.hits < x.hitsMax * CFG.repairPercent / 100 &&
+        x.structureType !== STRUCTURE_WALL && x.structureType !== STRUCTURE_RAMPART &&
+        (x.my || x.structureType === STRUCTURE_ROAD || x.structureType === STRUCTURE_CONTAINER) && roadUsed(x) });
+      s = near(t, dmg, CFG.towerRepair);
+    }
+    if (s) { tw[t.id] = s.id; t.repair(s); } else delete tw[t.id];
+  }
+}
+
 function planFill(c, energy, res) {
   const list = c.room.find(FIND_MY_STRUCTURES, { filter: s => (s.structureType === STRUCTURE_SPAWN || s.structureType === STRUCTURE_EXTENSION) &&
     s.store.getFreeCapacity(RESOURCE_ENERGY) - (res.give[s.id] || 0) > 0 });
@@ -1613,7 +1677,7 @@ function runHauler(c, res) {
   let g = m.give ? Game.getObjectById(m.give.id) : null;
   if (g && g.store.getFreeCapacity(RESOURCE_ENERGY) === 0) { g = null; dropGive(res, m); }
   // Везёт в контейнер, а спавн или экстеншены опустели — разворачиваемся к ним
-  if (g && (g.structureType === STRUCTURE_CONTAINER || g.structureType === STRUCTURE_STORAGE) && c.room.energyAvailable < c.room.energyCapacityAvailable) {
+  if (g && (g.structureType === STRUCTURE_CONTAINER || g.structureType === STRUCTURE_STORAGE || g.structureType === STRUCTURE_TOWER) && c.room.energyAvailable < c.room.energyCapacityAvailable) {
     const needy = c.room.find(FIND_MY_STRUCTURES, { filter: s =>
       (s.structureType === STRUCTURE_SPAWN || s.structureType === STRUCTURE_EXTENSION) &&
       s.store.getFreeCapacity(RESOURCE_ENERGY) - (res.give[s.id] || 0) > 0 }).length;
@@ -1625,6 +1689,12 @@ function runHauler(c, res) {
     // Сначала заправка: бронируем цепочку ближайших спавна и экстеншенов на всю энергию, что везём
     const chain = planFill(c, energy, res);
     if (chain.length) { m.give = chain[0]; m.chain = chain.slice(1); g = Game.getObjectById(chain[0].id); }
+    // Потом — башня, в которой меньше {towerFill} (ближайшая)
+    else if ((g = towerToFill(c, home, res))) {
+      const a = Math.min(energy, room2(g));
+      m.give = { id: g.id, a: a }; m.chain = null;
+      res.give[g.id] = (res.give[g.id] || 0) + a;
+    }
     // Потом — самый пустой контейнер, с учётом того, что туда уже везут
     else {
       let best = null, bestHave = Infinity;
@@ -1694,7 +1764,7 @@ function runRazes() {
 }
 
 // ---------- Постройки, заданные на сайте: CFG.builds = { комната: [{ t: 'storage', x, y }] } ----------
-const BUILD_TYPES = { storage: STRUCTURE_STORAGE, container: STRUCTURE_CONTAINER, tunnel: STRUCTURE_ROAD };
+const BUILD_TYPES = { storage: STRUCTURE_STORAGE, container: STRUCTURE_CONTAINER, tunnel: STRUCTURE_ROAD, tower: STRUCTURE_TOWER };
 const BUILD_WALK = { container: true, tunnel: true }; // по ним ходят — дорогу под ними не трогаем
 function plannedBuilds(rn) { return plansOk() ? ((CFG.builds || {})[rn] || []).filter(b => BUILD_TYPES[b.t]) : []; }
 function plannedAt(rn, x, y, solidOnly) { return plannedBuilds(rn).some(b => b.x === x && b.y === y && !(solidOnly && BUILD_WALK[b.t])); }

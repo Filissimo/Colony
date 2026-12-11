@@ -470,7 +470,7 @@ const saveSend = () => store.set('colony.sends', SEND);
 let GBB = store.get('colony.guardsByBase', {}), GA = store.get('colony.guardAt', {});
 // Постройки с карты: { комната: [{ t: 'storage', x, y }] }
 let BLD = store.get('colony.builds', {});
-const BUILD_KINDS = { storage: { name: 'Хранилище', lvl: 4, one: true }, container: { name: 'Контейнер', lvl: 0, note: 'до 5 в комнате вместе с автоматическими' }, tunnel: { name: 'Туннель', lvl: 0, note: 'только на клетке стены · 45 000 энергии' } };
+const BUILD_KINDS = { storage: { name: 'Хранилище', lvl: 4, one: true }, container: { name: 'Контейнер', lvl: 0, note: 'до 5 в комнате вместе с автоматическими' }, tunnel: { name: 'Туннель', lvl: 0, note: 'только на клетке стены · 45 000 энергии' }, tower: { name: 'Башня', lvl: 3, note: 'башен: 1 с 3 уровня, 2 с 5-го, 3 с 7-го, 6 на 8-м · место можно занять сразу' } };
 const saveBld = () => store.set('colony.builds', BLD);
 // Сколько крипов задаёт игрок: w — рабочие (компл.) и h — носильщики (компл.) по хабам, c — курьеры и l — дальнобойщики (компл.) по узлам, p — строители по новым хабам
 let CREW = Object.assign({ w: {}, h: {}, c: {}, l: {}, p: {} }, store.get('colony.crew', {}));
