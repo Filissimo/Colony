@@ -803,7 +803,7 @@ async function poll() {
     syncFromGame();
     queueLoads();
     if (!fitted) fit();
-    renderStats(); draw();
+    renderStats(); draw(); refreshTip();
   } catch (e) {
     lastErr = e instanceof TypeError ? 'Посредник не отвечает. Проверь адрес и ALLOWED_ORIGIN.' : 'Ошибка: ' + e.message;
   }
@@ -1796,7 +1796,11 @@ function bodyText(b) {
   for (const ch of b) { const k = ch.toUpperCase(); cnt[k] = (cnt[k] || 0) + 1; if (ch !== k) hurt++; }
   return Object.keys(cnt).map(k => PARTS[k] + '×' + cnt[k]).join(', ') + (hurt ? ' (повреждено: ' + hurt + ')' : '');
 }
-function showTip(e, pinned) {
+// Подсказка обновляется с каждым обновлением карты: та же клетка, то же место на экране
+let tipLast = null;
+function refreshTip() { if (tipLast && tip.style.display === 'block') showTip(tipLast.e, tipLast.pinned, true); }
+function showTip(e, pinned, keep) {
+  tipLast = { e: { clientX: e.clientX, clientY: e.clientY, pointerType: e.pointerType }, pinned };
   const r = cv.getBoundingClientRect();
   const wx = view.x + (e.clientX - r.left) / view.s, wy = view.y + (e.clientY - r.top) / view.s;
   const rx = Math.floor(wx / 50), ry = Math.floor(wy / 50), x = Math.floor(wx - rx * 50), y = Math.floor(wy - ry * 50);
@@ -1857,6 +1861,7 @@ function showTip(e, pinned) {
   blocks.forEach((b, i) => { if (i) { const sep = document.createElement('div'); sep.className = 'sep'; tip.append(sep); } tip.append(b); });
   const foot = document.createElement('div'); foot.style.cssText = 'color:var(--mute);font-size:12px;margin-top:6px'; foot.textContent = rn + ' · ' + x + ', ' + y; tip.append(foot);
   tip.style.display = 'block';
+  if (keep) return;
   const tw = tip.offsetWidth, th = tip.offsetHeight;
   let left = e.clientX + 14, top = e.clientY + 14;
   if (left + tw > innerWidth - 8) left = e.clientX - tw - 14;
