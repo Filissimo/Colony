@@ -2044,7 +2044,7 @@ function renderCrew() {
   const isNew = crewScope.startsWith('n:'), T0 = isNew ? crewScope.slice(2) : '', node = !isNew && crewScope !== 'h' ? (b.colonies || []).find(c => c.room === crewScope) : null;
   if (!isNew && crewScope !== 'h' && !node) { closeCrew(); return; }
   box.append(el('h3', '', (isNew ? 'Новый хаб · ' + T0 : node ? 'Узел ' + b.num + '.' + colNum(node.room) + ' · ' + node.room : 'Хаб ' + b.num + ' · ' + b.room) + ': сколько крипов'),
-    el('p', '', 'Числа сами не меняются.' + (isNew ? '' : node ? (node.mode === 2 ? ' Дальнобойщики — в комплектах.' : '') : ' Рабочие и носильщики — в комплектах.')));
+    el('p', '', 'Числа сами не меняются.' + (isNew ? '' : node ? (node.mode === 2 ? ' Дальнобойщики — в комплектах.' : '') : ' Рабочие, носильщики и исследователи — в комплектах.')));
   const changed = () => { build(); renderStats(); renderCrew(); };
   // row: имя, «есть», текущее «надо», как поставить, в комплектах ли, потолок, пояснение
   const row = (name, have, need, set, sets, max, note) => {
@@ -2063,7 +2063,7 @@ function renderCrew() {
   row('Рабочие', sumSets(b.wSizes), crewFor('w', b.num), v => setCrew('w', b.num, v), true, 200, (b.conts || 0) >= 2 ? (b.wWork === false ? 'сейчас нет стройки и ремонта — новые не спавнятся' : 'спавнятся, когда есть стройка или ремонт') : '');
   row('Носильщики', sumSets(b.hSizes), crewFor('h', b.num), v => setCrew('h', b.num, v), true, 200, (b.conts || 0) < 2 ? 'появятся, когда будет 2 контейнера' : '');
   const fr = F.find(x => x.id === 'researchers');
-  if (fr) row('Исследователи', (b.roles && b.roles.researcher) || 0, resFor(b.num), v => { RES[b.num] = Math.max(fr.min, Math.min(fr.max, v)); store.set('colony.resByBase', RES); }, false, fr.max);
+  if (fr) row('Исследователи', b.rSizes ? sumSets(b.rSizes) : (b.roles && b.roles.researcher) || 0, resFor(b.num), v => { RES[b.num] = Math.max(fr.min, Math.min(fr.max, v)); store.set('colony.resByBase', RES); }, !!b.rSizes, fr.max);
   row('Охранники', b.guards || 0, GBB[b.num] || 0, v => { GBB[b.num] = v; saveGuards(); }, false, 20, (b.energyCap || 0) < 690 ? 'появятся при вместимости 690' : '');
   }
   if (node) {
@@ -2200,7 +2200,7 @@ function renderStatsInner() {
     crewLine(crew, 'Рабочие', sumSets(b.wSizes), b.wWork === false ? 0 : crewFor('w', b.num), true, 'worker', b.wSizes);
     if (b.wWork === false) crew.lastChild.append(el('small', '', ' · нет стройки и ремонта'));
     if ((b.conts || 0) >= 2 || sumSets(b.hSizes)) crewLine(crew, 'Носильщики', sumSets(b.hSizes), crewFor('h', b.num), true, 'hauler', b.hSizes);
-    if (F.some(x => x.id === 'researchers')) crewLine(crew, 'Исследователи', (b.roles && b.roles.researcher) || 0, resFor(b.num));
+    if (F.some(x => x.id === 'researchers')) { if (b.rSizes) crewLine(crew, 'Исследователи', sumSets(b.rSizes), resFor(b.num), true, 'researcher', b.rSizes); else crewLine(crew, 'Исследователи', (b.roles && b.roles.researcher) || 0, resFor(b.num)); }
     for (const r in b.roles) if (!['worker', 'hauler', 'researcher', 'guard', 'messenger'].includes(r)) crewLine(crew, ROLES_PL[r] || r, b.roles[r]);
     if (SEND[b.num] || (b.roles && b.roles.messenger)) crewLine(crew, 'Посыльные' + (SEND[b.num] ? ' → хаб ' + SEND[b.num] : ''), (b.roles && b.roles.messenger) || 0);
     if (SEND[b.num] && b.sendHold) crew.lastChild.append(el('small', '', ' · пауза: в кластере стройка или ремонт'));
