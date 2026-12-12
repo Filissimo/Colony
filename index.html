@@ -1636,6 +1636,18 @@ function startBuildPick(rn, t, i) {
   if (i < 0 && MULTI_BLD[t]) { multiHint(pick); draw(); return; }
   $('mapSt').textContent = 'Нажми клетку для: ' + BUILD_KINDS[t].name + (t === 'tunnel' ? ' (клетка стены)' : '') + ' в ' + rn + ' (нажатие вне комнаты — отмена)'; draw();
 }
+// Правило игры: на клетке рядом с выходом из комнаты (2-я от края, а по краю — не стена) можно только дорогу или контейнер
+function nearExit(rn, x, y, t) {
+  if (t === 'container' || t === 'tunnel' || !terrainRaw[rn]) return false;
+  const open = (a, b) => a >= 0 && b >= 0 && a <= 49 && b <= 49 && !isWall(rn, a, b);
+  for (let d = -1; d <= 1; d++) {
+    if (x === 1 && open(0, y + d)) return true;
+    if (x === 48 && open(49, y + d)) return true;
+    if (y === 1 && open(x + d, 0)) return true;
+    if (y === 48 && open(x + d, 49)) return true;
+  }
+  return false;
+}
 // Стены и рампарты ставим пачкой: режим держится, пока не нажмёшь «Готово» или вне комнаты
 const MULTI_BLD = { wall: 1, rampart: 1 };
 function multiHint(p) {
@@ -1757,6 +1769,11 @@ async function pickTap(e) {
   if (p.build) {
     if (roomName(rx, ry) !== p.rn || x < 1 || y < 1 || x > 48 || y > 48) { showAge(); draw(); return; }
     if (p.build.t === 'tunnel' && terrainRaw[p.rn] && !isWall(p.rn, x, y)) { $('mapSt').textContent = 'Туннель — только на клетке стены. Выбери ещё раз: «Построить» → «Туннель»'; draw(); return; }
+    if (nearExit(p.rn, x, y, p.build.t)) {
+      if (p.build.i < 0 && MULTI_BLD[p.build.t]) { pick = p; multiHint(p); $('mapSt').prepend('Здесь нельзя: рядом выход из комнаты. '); }
+      else $('mapSt').textContent = BUILD_KINDS[p.build.t].name + ' — нельзя рядом с выходом из комнаты (игра разрешает там только дороги и контейнеры). Выбери клетку подальше от края.';
+      draw(); return;
+    }
     const l = BLD[p.rn] = BLD[p.rn] || [], q = { t: p.build.t, x, y };
     if (p.build.i < 0 && MULTI_BLD[q.t]) {
       pick = p; // режим продолжается
